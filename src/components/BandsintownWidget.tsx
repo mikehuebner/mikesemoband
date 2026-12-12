@@ -4,17 +4,27 @@ const SCRIPT_SRC = 'https://widgetv3.bandsintown.com/main.min.js'
 
 // Embed code from Bandsintown for Artists. The app ID is Bandsintown's public
 // widget ID (meant to be in page HTML), not the private API key.
+// The ticket button sits on yellow highlighter in both themes, so its text
+// stays a fixed dark ink rather than following --ink.
 const WIDGET_HTML = `<a class="bit-widget-initializer"
   data-artist-name="id_15679172"
   data-display-limit="5"
   data-play-my-city-position="bottom"
   data-play-my-city-alignment="center"
   data-play-my-city-header-text="Want us to play somewhere? Reach out!"
+  data-follow-section-position="bottom"
+  data-follow-section-header-text="Get alerts when we play near you"
+  data-follow-section-cta-text="Follow us"
   data-app-id="41384daa2307b7243926758f576d7aab"
   data-display-details="false"
   data-display-lineup="true"
   data-display-start-time="true"
-  data-social-share-icon="true"></a>`
+  data-social-share-icon="false"
+  data-background-color="rgba(0,0,0,0)"
+  data-text-color="var(--ink)"
+  data-separator-color="var(--rule)"
+  data-link-color="var(--highlighter)"
+  data-link-text-color="#151515"></a>`
 
 export function BandsintownWidget() {
   const ref = useRef<HTMLDivElement>(null)
@@ -35,5 +45,6 @@ export function BandsintownWidget() {
   }, [])
 
   // React never renders children here, so the widget can change this DOM freely.
-  return <div ref={ref} />
+  // styles.css restyles the widget through this id.
+  return <div ref={ref} id="bandsintown-shows" />
 }

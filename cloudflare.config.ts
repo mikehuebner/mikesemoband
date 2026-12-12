@@ -7,8 +7,23 @@ export default defineConfig({
     compatibilityFlags: ['nodejs_compat'],
     entrypoint: '@tanstack/react-start/server-entry',
     observability: { enabled: true },
+    // Work-in-progress home; behind Cloudflare Access. The apex still points at Bandzoogle.
+    domains: ['new.mikesemoband.com'],
     env: {
-      BANDSINTOWN_APP_ID: bindings.secret(),
+      // Booking form (src/server/contact.ts). Locally these come from .dev.vars.
+      // Every message is saved here before the emails go out. Schema: migrations/.
+      DB: bindings.d1({ name: 'mikesemoband-messages', id: '483721aa-d79e-4d4f-a894-e2a2bb61ffd7' }),
+      // 5 messages per visitor per minute. The namespace is any integer unique in the account.
+      CONTACT_LIMITER: bindings.rateLimit({ namespace: '1002', simple: { limit: 5, period: 60 } }),
+      EMAIL: bindings.sendEmail(),
+      // Sender address; its domain must be onboarded to Cloudflare Email Service.
+      CONTACT_FROM: bindings.text('booking@mikesemoband.com'),
+      // Public, but served by GET /api/contact so dev and prod keys stay out of the build.
+      TURNSTILE_SITE_KEY: bindings.secret(),
+      TURNSTILE_SECRET_KEY: bindings.secret(),
+      // The band's inbox, and the Linear intake address (anyone with it can file issues).
+      CONTACT_TO: bindings.secret(),
+      LINEAR_INTAKE: bindings.secret(),
     },
   },
 })

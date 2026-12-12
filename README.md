@@ -17,6 +17,19 @@ To build this application for production:
 pnpm build
 ```
 
+# Booking form
+
+`/book` posts to `/api/contact` (`src/server/contact.ts`). Each message is saved to D1, then emailed to the band's inbox and to a Linear intake address.
+
+Locally, `.dev.vars` holds Cloudflare's Turnstile test keys and dummy addresses, and the email binding only logs the message.
+
+Before the first deploy:
+
+1. Create the D1 database `mikesemoband-messages`. Put its ID in `cloudflare.config.ts`, then run `pnpm exec cf d1 migrations apply <database-id>`.
+2. Create a Turnstile widget for the site's hostname.
+3. Onboard the sender domain in `CONTACT_FROM` (`cloudflare.config.ts`) to Cloudflare Email Service.
+4. Set these secrets: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CONTACT_TO` (the band's inbox) and `LINEAR_INTAKE` (the team's Linear intake email address).
+
 ## Styling
 
 This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
