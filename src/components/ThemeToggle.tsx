@@ -1,31 +1,31 @@
-import type { MouseEvent } from 'react'
-import { MoonIcon, SunIcon } from 'lucide-react'
-import { cn } from 'cn'
-import { buttonVariants } from '#/components/ui/button'
-import { currentTheme, setTheme, useTheme } from '#/lib/theme'
+import { cn } from 'cn';
+import { MoonIcon, SunIcon } from 'lucide-react';
+import type { MouseEvent } from 'react';
+
+import { buttonVariants } from '@/components/ui/button';
+import { reducedMotion } from '@/lib/motion';
+import { currentTheme, setTheme, useTheme } from '@/lib/theme';
 
 // Light/dark switch. The icon is picked by CSS so it is right from first paint;
 // the new theme spreads out from the button in a circle.
 export function ThemeToggle({ className }: { className?: string }) {
-  const theme = useTheme()
+  const theme = useTheme();
 
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
-    const next = currentTheme() === 'dark' ? 'light' : 'dark'
-    if (
-      !document.startViewTransition ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return setTheme(next)
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    if (!document.startViewTransition || reducedMotion()) return setTheme(next);
 
-    const { left, top, width, height } = e.currentTarget.getBoundingClientRect()
-    const x = left + width / 2
-    const y = top + height / 2
-    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+    const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+    const x = left + width / 2;
+    const y = top + height / 2;
+    const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
     document
       .startViewTransition(() => setTheme(next))
       .ready.then(() =>
         document.documentElement.animate(
-          { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+          {
+            clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`],
+          },
           {
             duration: 450,
             easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
@@ -33,8 +33,8 @@ export function ThemeToggle({ className }: { className?: string }) {
           },
         ),
       )
-      .catch(() => {})
-  }
+      .catch(() => {});
+  };
 
   return (
     <button
@@ -47,5 +47,5 @@ export function ThemeToggle({ className }: { className?: string }) {
       <MoonIcon className="dark:hidden" />
       <SunIcon className="hidden dark:block" />
     </button>
-  )
+  );
 }

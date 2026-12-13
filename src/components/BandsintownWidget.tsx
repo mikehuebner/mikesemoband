@@ -1,17 +1,20 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react';
 
-const SCRIPT_SRC = 'https://widgetv3.bandsintown.com/main.min.js'
+import { site } from '@/lib/site';
+
+const SCRIPT_SRC = 'https://widgetv3.bandsintown.com/main.min.js';
 
 // Embed code from Bandsintown for Artists. The app ID is Bandsintown's public
 // widget ID (meant to be in page HTML), not the private API key.
 // The ticket button sits on yellow highlighter in both themes, so its text
 // stays a fixed dark ink rather than following --ink.
 const WIDGET_HTML = `<a class="bit-widget-initializer"
-  data-artist-name="id_15679172"
+  data-artist-name="id_${site.bandsintownId}"
   data-display-limit="5"
   data-play-my-city-position="bottom"
   data-play-my-city-alignment="center"
   data-play-my-city-header-text="Want us to play somewhere? Reach out!"
+  data-play-my-city-no-events-header-text="Nothing booked right now. Check back soon!"
   data-follow-section-position="bottom"
   data-follow-section-header-text="Get alerts when we play near you"
   data-follow-section-cta-text="Follow us"
@@ -24,27 +27,27 @@ const WIDGET_HTML = `<a class="bit-widget-initializer"
   data-text-color="var(--ink)"
   data-separator-color="var(--rule)"
   data-link-color="var(--highlighter)"
-  data-link-text-color="#151515"></a>`
+  data-link-text-color="var(--print-ink)"></a>`;
 
 export function BandsintownWidget() {
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const container = ref.current
-    if (!container) return
+    const container = ref.current;
+    if (!container) return;
     // The widget script scans the page for initializers when it runs, so add
     // a fresh copy on each mount (client-side navigation included).
-    container.innerHTML = WIDGET_HTML
-    const script = document.createElement('script')
-    script.src = SCRIPT_SRC
-    script.charset = 'utf-8'
-    container.appendChild(script)
+    container.innerHTML = WIDGET_HTML;
+    const script = document.createElement('script');
+    script.src = SCRIPT_SRC;
+    script.charset = 'utf-8';
+    container.appendChild(script);
     return () => {
-      container.innerHTML = ''
-    }
-  }, [])
+      container.innerHTML = '';
+    };
+  }, []);
 
   // React never renders children here, so the widget can change this DOM freely.
   // styles.css restyles the widget through this id.
-  return <div ref={ref} id="bandsintown-shows" />
+  return <div ref={ref} id="bandsintown-shows" />;
 }

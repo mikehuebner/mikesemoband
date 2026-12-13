@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
     env:
-      CF_SEND_TELEMETRY: "false"
+      CF_SEND_TELEMETRY: 'false'
     steps:
       - uses: actions/checkout@v7
 
@@ -34,7 +34,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # Regenerates the Worker binding types from cloudflare.config.ts, then runs tsc.
+      - run: pnpm lint
+
       - run: pnpm typecheck
+
+      - run: pnpm test
 
       - run: pnpm exec cf build
 

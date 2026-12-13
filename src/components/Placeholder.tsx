@@ -1,13 +1,7 @@
-import { cn } from 'cn'
+import { cn } from 'cn';
 
 // Dashed box marking where real photos or video will go.
-export function Placeholder({
-  label,
-  className,
-}: {
-  label: string
-  className?: string
-}) {
+export function Placeholder({ label, className }: { label: string; className?: string }) {
   return (
     <div
       className={cn(
@@ -17,5 +11,5 @@ export function Placeholder({
     >
       {label}
     </div>
-  )
+  );
 }

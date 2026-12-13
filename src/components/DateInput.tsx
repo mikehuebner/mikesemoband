@@ -1,14 +1,10 @@
-import { useState, type ComponentProps } from 'react'
-import { startOfToday } from 'date-fns'
-import { CalendarIcon } from 'lucide-react'
-import { Calendar } from '#/components/ui/calendar'
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from '#/components/ui/input-group'
-import { Popover, PopoverContent, PopoverTrigger } from '#/components/ui/popover'
+import { startOfToday } from 'date-fns';
+import { CalendarIcon } from 'lucide-react';
+import { useState, type ComponentProps } from 'react';
+
+import { Calendar } from '@/components/ui/calendar';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 // A text field with a calendar button (shadcn's "Input" date picker). The value
 // stays plain text, so "sometime in June" is fine too; picking a day writes it
@@ -20,17 +16,22 @@ export function DateInput({
   disabled,
   ...input
 }: Omit<ComponentProps<'input'>, 'value'> & {
-  value: string
-  onPick: (text: string) => void
+  value: string;
+  onPick: (text: string) => void;
 }) {
-  const [open, setOpen] = useState(false)
-  const [month, setMonth] = useState<Date>()
-  const picked = toDate(value)
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState<Date>();
+  // Read when the calendar opens, not while rendering.
+  const [today, setToday] = useState<Date>();
+  const picked = toDate(value);
 
   const show = (next: boolean) => {
-    if (next) setMonth(picked ?? new Date())
-    setOpen(next)
-  }
+    if (next) {
+      setToday(startOfToday());
+      setMonth(picked ?? new Date());
+    }
+    setOpen(next);
+  };
 
   return (
     <InputGroup className={className}>
@@ -41,22 +42,15 @@ export function DateInput({
         placeholder="Pick a date or type one"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            show(true)
+            e.preventDefault();
+            show(true);
           }
         }}
       />
       <InputGroupAddon align="inline-end">
         <Popover open={open} onOpenChange={show}>
           <PopoverTrigger
-            render={
-              <InputGroupButton
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Pick a date"
-                disabled={disabled}
-              />
-            }
+            render={<InputGroupButton variant="ghost" size="icon-sm" aria-label="Pick a date" disabled={disabled} />}
           >
             <CalendarIcon />
           </PopoverTrigger>
@@ -72,18 +66,18 @@ export function DateInput({
               selected={picked}
               month={month}
               onMonthChange={setMonth}
-              startMonth={new Date()}
-              disabled={{ before: startOfToday() }}
+              startMonth={today}
+              disabled={today && { before: today }}
               onSelect={(day) => {
-                if (day) onPick(format(day))
-                setOpen(false)
+                if (day) onPick(format(day));
+                setOpen(false);
               }}
             />
           </PopoverContent>
         </Popover>
       </InputGroupAddon>
     </InputGroup>
-  )
+  );
 }
 
 const format = (day: Date) =>
@@ -92,13 +86,13 @@ const format = (day: Date) =>
     month: 'long',
     day: 'numeric',
     year: 'numeric',
-  })
+  });
 
 // The day the text names, if the browser reads it as today or later. Only used to
 // open the calendar there; Chrome reads "June 5" as 2001, which this drops.
 // "2027-03-14" alone would parse as UTC midnight (the 13th here), so read it as local.
 function toDate(text: string) {
-  const t = text.trim()
-  const day = new Date(/^\d{4}-\d\d-\d\d$/.test(t) ? `${t}T00:00` : t)
-  return day >= startOfToday() ? day : undefined
+  const t = text.trim();
+  const day = new Date(/^\d{4}-\d\d-\d\d$/.test(t) ? `${t}T00:00` : t);
+  return day >= startOfToday() ? day : undefined;
 }

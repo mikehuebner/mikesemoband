@@ -1,13 +1,14 @@
-import { siBandsintown, siFacebook, siInstagram, siYoutube } from 'simple-icons'
-import { cn } from 'cn'
-import { site } from '#/lib/site'
+import { cn } from 'cn';
+import { siBandsintown, siFacebook, siInstagram, siYoutube } from 'simple-icons';
+
+import { site } from '@/lib/site';
 
 const links = [
   { label: 'Instagram', href: site.socials.instagram, icon: siInstagram },
   { label: 'Facebook', href: site.socials.facebook, icon: siFacebook },
   { label: 'YouTube', href: site.socials.youtube, icon: siYoutube },
   { label: 'Bandsintown', href: site.socials.bandsintown, icon: siBandsintown },
-]
+];
 
 export function SocialLinks({ className }: { className?: string }) {
   return (
@@ -28,5 +29,5 @@ export function SocialLinks({ className }: { className?: string }) {
         </li>
       ))}
     </ul>
-  )
+  );
 }

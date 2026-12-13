@@ -1,12 +1,16 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
-import { TanStackDevtools } from '@tanstack/react-devtools'
+import { TanStackDevtools } from '@tanstack/react-devtools';
+import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router';
+import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
 
-import { SiteFooter } from '#/components/SiteFooter'
-import { SiteHeader } from '#/components/SiteHeader'
-import { site } from '#/lib/site'
-import { themeScript } from '#/lib/theme'
-import appCss from '../styles.css?url'
+import { SiteFooter } from '@/components/SiteFooter';
+import { SiteHeader } from '@/components/SiteHeader';
+import { absoluteUrl } from '@/lib/head';
+import { site } from '@/lib/site';
+import { themeScript } from '@/lib/theme';
+
+import appCss from '../styles.css?url';
+
+const ogImageAlt = `${site.name}: a hand-drawn yellow lemon with the band name in black marker, on lined notebook paper`;
 
 const musicGroup = {
   '@context': 'https://schema.org',
@@ -17,34 +21,39 @@ const musicGroup = {
   genre: ['Emo', 'Pop punk'],
   foundingLocation: { '@type': 'Place', name: site.city },
   sameAs: Object.values(site.socials),
-}
+};
 
 export const Route = createRootRoute({
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: `${site.name} · Seattle emo & pop-punk tribute band` },
+      // Fallbacks for pages without their own (pageHead in each route sets these plus og:url).
+      { title: `${site.name} • Seattle emo & pop-punk tribute band` },
       { name: 'description', content: site.description },
-      { property: 'og:site_name', content: site.name },
-      { property: 'og:type', content: 'website' },
       { property: 'og:title', content: site.name },
       { property: 'og:description', content: site.description },
-      { property: 'og:url', content: site.url },
-      { property: 'og:image', content: `${site.url}/og.png` },
+      // Link-preview card, shared by every page. public/og.png: 1200x630, logo kept central
+      // because iMessage, WhatsApp and Discord crop differently.
+      { property: 'og:site_name', content: site.name },
+      { property: 'og:type', content: 'website' },
+      { property: 'og:image', content: absoluteUrl('/og.png') },
+      { property: 'og:image:type', content: 'image/png' },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { property: 'og:image:alt', content: ogImageAlt },
       { name: 'twitter:card', content: 'summary_large_image' },
+      { name: 'twitter:image:alt', content: ogImageAlt },
       { name: 'color-scheme', content: 'light dark' },
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
     ],
-    scripts: [
-      { type: 'application/ld+json', children: JSON.stringify(musicGroup) },
-    ],
+    scripts: [{ type: 'application/ld+json', children: JSON.stringify(musicGroup) }],
   }),
   shellComponent: RootDocument,
-})
+});
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
@@ -62,11 +71,14 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <TanStackDevtools
           config={{ position: 'bottom-right' }}
           plugins={[
-            { name: 'Tanstack Router', render: <TanStackRouterDevtoolsPanel /> },
+            {
+              name: 'Tanstack Router',
+              render: <TanStackRouterDevtoolsPanel />,
+            },
           ]}
         />
         <Scripts />
       </body>
     </html>
-  )
+  );
 }

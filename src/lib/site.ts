@@ -1,21 +1,27 @@
 // Band details used across the site. Items marked PLACEHOLDER need real content.
 
+const bandsintownId = '15679172';
+
 export const site = {
   name: "Mike's Emo Band",
   tagline: 'Tribute to emo & pop punk',
   description:
     "Mike's Emo Band is a Seattle tribute band playing the emo and pop-punk songs you screamed along to in 2003.",
   city: 'Seattle, WA',
+  // Where the site is live. Every absolute URL (link previews, canonical, JSON-LD) comes from
+  // here, so it must match the host that people share. Until launch, set it to the preview host
+  // the Worker deploys to (cloudflare.config.ts `domains`, or its workers.dev URL).
   url: 'https://mikesemoband.com',
   // PLACEHOLDER: confirm the address bookers should use.
   bookingEmail: 'booking@mikesemoband.com',
+  bandsintownId,
   socials: {
     instagram: 'https://www.instagram.com/mikesemoband/',
     facebook: 'https://www.facebook.com/mikesemoband',
     youtube: 'https://www.youtube.com/@mikesemoband',
-    bandsintown: 'https://www.bandsintown.com/a/15679172',
+    bandsintown: `https://www.bandsintown.com/a/${bandsintownId}`,
   },
-} as const
+} as const;
 
 // The home page shows a random few of these on every visit, so order doesn't matter.
 export const coveredBands = [
@@ -49,7 +55,7 @@ export const coveredBands = [
   'Brand New',
   'Thursday',
   'Story Of The Year',
-]
+];
 
 export const members = [
   { name: 'Kit Paul', role: 'Vocals' },
@@ -58,4 +64,4 @@ export const members = [
   { name: 'David Glass', role: 'Guitar' },
   { name: 'Bret Neuman', role: 'Bass' },
   { name: 'Mike Huebner', role: 'Drums' },
-]
+];

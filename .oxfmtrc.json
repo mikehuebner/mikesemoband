@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "singleQuote": true,
+  "semi": true,
+  "trailingComma": "all",
+  "sortImports": {
+    "internalPattern": ["@/"],
+    "newlinesBetween": true
+  },
+  "sortTailwindcss": {
+    "stylesheet": "./src/styles.css"
+  },
+  "sortPackageJson": false,
+  "ignorePatterns": ["dist/**", ".cloudflare/**", ".tanstack/**", "src/routeTree.gen.ts", "pnpm-lock.yaml"]
+}

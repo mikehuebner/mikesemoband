@@ -1,32 +1,44 @@
-import { useState } from 'react'
-import type { CSSProperties } from 'react'
-import { Link } from '@tanstack/react-router'
-import { MenuIcon, XIcon } from 'lucide-react'
-import { cn } from 'cn'
-import { buttonVariants } from '#/components/ui/button'
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from '#/components/ui/sheet'
-import { Logo } from '#/components/Logo'
-import { Doodle } from '#/components/Scrapbook'
-import { SocialLinks } from '#/components/SocialLinks'
-import { ThemeToggle } from '#/components/ThemeToggle'
-import { site } from '#/lib/site'
+import { Link } from '@tanstack/react-router';
+import { cn } from 'cn';
+import { MenuIcon, XIcon } from 'lucide-react';
+import { useState } from 'react';
+import type { CSSProperties } from 'react';
+
+import { Logo } from '@/components/Logo';
+import { Doodle } from '@/components/Scrapbook';
+import { SocialLinks } from '@/components/SocialLinks';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { buttonVariants } from '@/components/ui/button';
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { site } from '@/lib/site';
 
 // `note` is the scribble under each link in the phone menu; `prop` and `pen`
 // are the desktop hover gag and squiggle colour (see styles.css).
 const nav = [
-  { label: 'Shows', hash: 'shows', note: 'come sing along', prop: 'stars', pen: 'text-marker-red' },
-  { label: 'Watch', hash: 'watch', note: 'live videos', prop: 'flash', pen: 'text-pen-blue' },
-  { label: 'Songs', hash: 'songs', note: 'the bands we cover', prop: 'notes', pen: 'text-pen-purple' },
-  { label: 'Band', hash: 'band', note: "who's who", prop: 'amp', pen: 'text-marker-orange' },
-] as const
+  {
+    label: 'Shows',
+    hash: 'shows',
+    note: 'come sing along',
+    prop: 'stars',
+    pen: 'text-marker-red',
+  },
+  {
+    label: 'Music',
+    hash: 'songs',
+    note: 'the bands we cover',
+    prop: 'notes',
+    pen: 'text-pen-purple',
+  },
+  {
+    label: 'Band',
+    hash: 'band',
+    note: "who's who",
+    prop: 'amp',
+    pen: 'text-marker-orange',
+  },
+] as const;
 
-const vars = (v: Record<string, string>) => v as CSSProperties
+const vars = (v: Record<string, string>) => v as CSSProperties;
 
 // Where each burst star flies to, its delay and its colour.
 const stars = [
@@ -34,21 +46,13 @@ const stars = [
   ['34px', '-16px', '80ms', 'text-marker-red'],
   ['-30px', '18px', '160ms', 'text-pen-blue'],
   ['40px', '16px', '60ms', 'text-marker-orange'],
-]
+];
 
 const notes = [
   ['♪', '15%', '0ms', '-6px', 'text-pen-purple'],
   ['♫', '50%', '450ms', '6px', 'text-pen-blue'],
   ['♪', '80%', '900ms', '-4px', 'text-marker-red'],
-]
-
-// A 14-point starburst centred on 0,0. The SVG stretches it to the link's
-// shape and CSS turns it, so the spikes travel round a fixed outline.
-const burst = Array.from({ length: 28 }, (_, i) => {
-  const angle = (i * Math.PI) / 14
-  const r = i % 2 ? 38 : 50
-  return `${(r * Math.cos(angle)).toFixed(1)},${(r * Math.sin(angle)).toFixed(1)}`
-}).join(' ')
+];
 
 function NavProp({ prop }: { prop: (typeof nav)[number]['prop'] }) {
   if (prop === 'stars')
@@ -56,36 +60,34 @@ function NavProp({ prop }: { prop: (typeof nav)[number]['prop'] }) {
       <span key={x} className={cn('nav-star', color)} style={vars({ '--x': x, '--y': y, '--delay': delay })}>
         <Doodle kind="star" className="size-full fill-current" />
       </span>
-    ))
-  if (prop === 'flash')
-    return (
-      <svg className="nav-flash" viewBox="-50 -50 100 100" preserveAspectRatio="none">
-        <polygon points={burst} />
-      </svg>
-    )
+    ));
   if (prop === 'notes')
     return notes.map(([note, left, delay, x, color]) => (
       <span key={delay} className={cn('nav-note', color)} style={vars({ left, '--delay': delay, '--x': x })}>
         {note}
       </span>
-    ))
+    ));
   return (
     <>
-      <span className="nav-wave left-0" style={vars({ '--x': '-6px' })}>((</span>
-      <span className="nav-wave right-0" style={vars({ '--x': '6px' })}>))</span>
+      <span className="nav-wave left-0" style={vars({ '--x': '-6px' })}>
+        ((
+      </span>
+      <span className="nav-wave right-0" style={vars({ '--x': '6px' })}>
+        ))
+      </span>
     </>
-  )
+  );
 }
 
 // Four wavelengths repeated twice, so sliding it left by half loops cleanly.
-const squiggle = `M0 4 q5 -3.5 10 0${' t10 0'.repeat(15)}`
+const squiggle = `M0 4 q5 -3.5 10 0${' t10 0'.repeat(15)}`;
 
 export function SiteHeader() {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-ink bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
         <Link to="/" className="font-display text-xl">
           {site.name}
         </Link>
@@ -126,10 +128,7 @@ export function SiteHeader() {
 
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger
-            className={cn(
-              buttonVariants({ variant: 'outline', size: 'icon' }),
-              'md:hidden',
-            )}
+            className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'md:hidden')}
             aria-label="Open menu"
           >
             <MenuIcon />
@@ -138,7 +137,7 @@ export function SiteHeader() {
           <SheetContent
             side="right"
             showCloseButton={false}
-            className="paper gap-0 overflow-y-auto border-l-2 border-ink bg-background p-0"
+            className="gap-0 overflow-y-auto border-l-2 border-ink paper bg-background p-0"
           >
             <div className="flex items-start justify-between gap-3 pt-5 pr-4 pl-14">
               <SheetTitle className="w-36 -rotate-3">
@@ -162,16 +161,12 @@ export function SiteHeader() {
                       onClick={() => setOpen(false)}
                       className="group grid grid-cols-[2.75rem_1fr] items-baseline py-2 outline-none"
                     >
-                      <span className="text-center font-display text-lg text-pen-purple">
-                        {i + 1}.
-                      </span>
+                      <span className="text-center font-display text-lg text-pen-purple">{i + 1}.</span>
                       <span className="pl-3">
                         <span className="font-display text-4xl leading-tight group-hover:highlight group-focus-visible:highlight">
                           {item.label}
                         </span>
-                        <span className="block font-display text-sm text-pen-blue">
-                          {item.note}
-                        </span>
+                        <span className="block font-display text-sm text-pen-blue">{item.note}</span>
                       </span>
                     </Link>
                   </li>
@@ -198,5 +193,5 @@ export function SiteHeader() {
         </Sheet>
       </div>
     </header>
-  )
+  );
 }
