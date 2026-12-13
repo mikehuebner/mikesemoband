@@ -1,70 +1,33 @@
 import { cn } from 'cn';
 import { PauseIcon, PlayIcon } from 'lucide-react';
-// "Bands we cover" as two strips of tape sliding slowly in opposite directions.
-// Each strip is also a scroll strip, so people can swipe or arrow-key through it.
-// Hovering or focusing a strip pauses it, touching one pauses it until "roll the tape",
-// and the button pauses everything (WCAG 2.2.2). Each strip holds its names twice so
-// the loop is seamless; the copy is hidden from screen readers. Reduced motion: the
-// strips stand still and stay swipeable.
-import { useState } from 'react';
+// "Bands we cover" as two strips of tape rolling slowly in opposite directions.
+// Each strip is a real scroll strip: the roll just moves its scroll position, so swiping,
+// trackpads and arrow keys all work. The names are in it three times and the position is
+// kept inside the middle copy, so there's never an end to scroll off. Hovering or focusing
+// a strip holds it, touching one pauses both until "roll the tape", and the button pauses
+// everything (WCAG 2.2.2). Reduced motion: no roll; the strips still swipe.
+import { useEffect, useRef, useState } from 'react';
 
 import { Doodle } from '@/components/Scrapbook';
 import { Button } from '@/components/ui/button';
+import { reducedMotion } from '@/lib/motion';
 
-// Per name, so the speed stays the same as the list grows.
-const SECONDS_PER_BAND = 6;
+const PX_PER_SECOND = 28;
+
+// Keeps a scroll position inside the middle of three copies `w` wide. The copies match,
+// so the jump is invisible.
+const wrap = (pos: number, w: number) => (pos < w ? pos + w : pos >= 2 * w ? pos - w : pos);
 
 export function BandTicker({ bands, lobster }: { bands: string[]; lobster: boolean }) {
   const [paused, setPaused] = useState(false);
   const half = Math.ceil(bands.length / 2);
-  const strips = [bands.slice(0, half), bands.slice(half)];
 
   return (
     <div>
       {/* Wider than the screen so the tilted ends never show. */}
       <div className="mx-[calc(50%-50vw-2rem)] space-y-6 py-4">
-        {strips.map((strip, i) => (
-          <div
-            key={i}
-            className={cn(
-              'group/tape border-y-2 border-print-ink text-print-ink shadow-[0_4px_0_rgba(0,0,0,.25)]',
-              i === 0 ? '-rotate-2 bg-highlighter' : 'rotate-1 bg-print-card',
-            )}
-          >
-            <div
-              role="region"
-              aria-label={`Bands we cover, strip ${i + 1} of 2`}
-              tabIndex={0}
-              onPointerDown={(e) => e.pointerType !== 'mouse' && setPaused(true)}
-              className="[scrollbar-width:none] overflow-x-auto px-[calc(2rem+1rem)] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-scrollbar]:hidden"
-            >
-              <ul
-                className={cn(
-                  'flex w-max animate-tape-roll group-hover/tape:[animation-play-state:paused] group-focus-within/tape:[animation-play-state:paused] motion-reduce:animate-none',
-                  i === 1 && '[animation-direction:reverse]',
-                  paused && '[animation-play-state:paused]',
-                )}
-                style={{ animationDuration: `${strip.length * SECONDS_PER_BAND}s` }}
-              >
-                {[false, true].map((copy) =>
-                  strip.map((band) => (
-                    <li
-                      key={`${copy}-${band}`}
-                      aria-hidden={copy || undefined}
-                      className={cn(
-                        'flex items-center gap-4 py-2 pr-4 font-display text-xl whitespace-nowrap sm:text-2xl',
-                        copy && 'motion-reduce:hidden',
-                      )}
-                    >
-                      {band}
-                      <Doodle kind="star" className="size-4 text-print-purple" />
-                    </li>
-                  )),
-                )}
-              </ul>
-            </div>
-          </div>
-        ))}
+        <Strip bands={bands.slice(0, half)} n={1} paused={paused} onTouch={() => setPaused(true)} />
+        <Strip bands={bands.slice(half)} n={2} paused={paused} onTouch={() => setPaused(true)} />
       </div>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
@@ -79,6 +42,88 @@ export function BandTicker({ bands, lobster }: { bands: string[]; lobster: boole
             and a lobster of the rock variety
           </p>
         )}
+      </div>
+    </div>
+  );
+}
+
+function Strip({ bands, n, paused, onTouch }: { bands: string[]; n: 1 | 2; paused: boolean; onTouch: () => void }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLUListElement>(null);
+  const copyWidth = useRef(0);
+  const [held, setHeld] = useState(false);
+
+  useEffect(() => {
+    const el = scroller.current;
+    const ul = track.current;
+    if (!el || !ul) return;
+    const settle = () => {
+      if (copyWidth.current) el.scrollLeft = wrap(el.scrollLeft, copyWidth.current);
+    };
+    const ro = new ResizeObserver(() => {
+      copyWidth.current = ul.offsetWidth / 3;
+      settle();
+    });
+    ro.observe(ul);
+    el.addEventListener('scroll', settle, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', settle);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || paused || held || reducedMotion()) return;
+    // Track the position as a float: at this speed a frame moves less than a pixel.
+    let pos = el.scrollLeft;
+    let last = performance.now();
+    let frame = requestAnimationFrame(function roll(now) {
+      const step = (PX_PER_SECOND * Math.min(now - last, 100)) / 1000;
+      last = now;
+      if (copyWidth.current) {
+        pos = wrap(pos + (n === 1 ? step : -step), copyWidth.current);
+        el.scrollLeft = pos;
+      }
+      frame = requestAnimationFrame(roll);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [paused, held, n]);
+
+  return (
+    <div
+      className={cn(
+        'border-y-2 border-print-ink text-print-ink shadow-[0_4px_0_rgba(0,0,0,.25)]',
+        n === 1 ? '-rotate-2 bg-highlighter' : 'rotate-1 bg-print-card',
+      )}
+    >
+      <div
+        ref={scroller}
+        role="region"
+        aria-label={`Bands we cover, strip ${n} of 2`}
+        tabIndex={0}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setHeld(true)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setHeld(false)}
+        onPointerDown={(e) => e.pointerType !== 'mouse' && onTouch()}
+        onFocus={() => setHeld(true)}
+        onBlur={() => setHeld(false)}
+        className="[scrollbar-width:none] overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-scrollbar]:hidden"
+      >
+        <ul ref={track} className="flex w-max">
+          {[0, 1, 2].map((copy) =>
+            bands.map((band) => (
+              <li
+                key={`${copy}-${band}`}
+                // Screen readers get the middle copy only.
+                aria-hidden={copy !== 1 || undefined}
+                className="flex items-center gap-4 py-2 pr-4 font-display text-xl whitespace-nowrap sm:text-2xl"
+              >
+                {band}
+                <Doodle kind="star" className="size-4 text-print-purple" />
+              </li>
+            )),
+          )}
+        </ul>
       </div>
     </div>
   );
