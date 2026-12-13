@@ -17,3 +17,8 @@ export function jiggle(el: Element | null) {
   if (!el || reducedMotion()) return;
   el.animate(JIGGLE, { duration: 420, easing: 'ease-out' });
 }
+
+// Keeps a looping scroll position within half a copy of the middle of three identical copies,
+// each `w` wide. Jumps are a whole copy, so they're invisible, and there's at least half a copy
+// of room either way before the next one.
+export const wrap = (pos: number, w: number) => (pos < w / 2 ? pos + w : pos >= 1.5 * w ? pos - w : pos);

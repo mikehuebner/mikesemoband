@@ -3,20 +3,16 @@ import { PauseIcon, PlayIcon } from 'lucide-react';
 // "Bands we cover" as two strips of tape rolling slowly in opposite directions.
 // Each strip is a real scroll strip: the roll just moves its scroll position, so swiping,
 // trackpads and arrow keys all work. The names are in it three times and the position is
-// kept inside the middle copy, so there's never an end to scroll off. Hovering or focusing
+// kept around the middle copy, so there's never an end to scroll off. Hovering or focusing
 // a strip holds it, touching one pauses both until "roll the tape", and the button pauses
 // everything (WCAG 2.2.2). Reduced motion: no roll; the strips still swipe.
 import { useEffect, useRef, useState } from 'react';
 
 import { Doodle } from '@/components/Scrapbook';
 import { Button } from '@/components/ui/button';
-import { reducedMotion } from '@/lib/motion';
+import { reducedMotion, wrap } from '@/lib/motion';
 
 const PX_PER_SECOND = 28;
-
-// Keeps a scroll position inside the middle of three copies `w` wide. The copies match,
-// so the jump is invisible.
-const wrap = (pos: number, w: number) => (pos < w ? pos + w : pos >= 2 * w ? pos - w : pos);
 
 export function BandTicker({ bands, lobster }: { bands: string[]; lobster: boolean }) {
   const [paused, setPaused] = useState(false);
@@ -51,24 +47,48 @@ function Strip({ bands, n, paused, onTouch }: { bands: string[]; n: 1 | 2; pause
   const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLUListElement>(null);
   const copyWidth = useRef(0);
-  const [held, setHeld] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
 
   useEffect(() => {
     const el = scroller.current;
     const ul = track.current;
     if (!el || !ul) return;
+    // Jumping mid-swipe kills momentum on phones, so a swipe only wraps once it has
+    // come to rest; the roll wraps itself. The middle copy leaves plenty of room meanwhile.
+    let touching = false;
+    let timer = 0;
     const settle = () => {
-      if (copyWidth.current) el.scrollLeft = wrap(el.scrollLeft, copyWidth.current);
+      if (copyWidth.current && !touching) el.scrollLeft = wrap(el.scrollLeft, copyWidth.current);
+    };
+    const settleSoon = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(settle, 150);
+    };
+    const onTouchStart = () => {
+      touching = true;
+    };
+    const onTouchEnd = () => {
+      touching = false;
+      settleSoon();
     };
     const ro = new ResizeObserver(() => {
       copyWidth.current = ul.offsetWidth / 3;
       settle();
     });
     ro.observe(ul);
-    el.addEventListener('scroll', settle, { passive: true });
+    el.addEventListener('scroll', settleSoon, { passive: true });
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
     return () => {
+      clearTimeout(timer);
       ro.disconnect();
-      el.removeEventListener('scroll', settle);
+      el.removeEventListener('scroll', settleSoon);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
     };
   }, []);
 
@@ -102,18 +122,18 @@ function Strip({ bands, n, paused, onTouch }: { bands: string[]; n: 1 | 2; pause
         role="region"
         aria-label={`Bands we cover, strip ${n} of 2`}
         tabIndex={0}
-        onPointerEnter={(e) => e.pointerType === 'mouse' && setHeld(true)}
-        onPointerLeave={(e) => e.pointerType === 'mouse' && setHeld(false)}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setHovered(false)}
         onPointerDown={(e) => e.pointerType !== 'mouse' && onTouch()}
-        onFocus={() => setHeld(true)}
-        onBlur={() => setHeld(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         className="[scrollbar-width:none] overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-scrollbar]:hidden"
       >
         <ul ref={track} className="flex w-max">
           {[0, 1, 2].map((copy) =>
-            bands.map((band) => (
+            bands.map((band, i) => (
               <li
-                key={`${copy}-${band}`}
+                key={`${copy}-${i}`}
                 // Screen readers get the middle copy only.
                 aria-hidden={copy !== 1 || undefined}
                 className="flex items-center gap-4 py-2 pr-4 font-display text-xl whitespace-nowrap sm:text-2xl"
