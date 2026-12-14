@@ -68,48 +68,6 @@ export function Stat({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-// A row in a list with an On/Off switch at the end. The whole row is the tap target, so it's
-// easy to hit on a phone. The switch has the word on it, so "on" and "off" can't be misread.
-export function SwitchRow({
-  on,
-  note,
-  disabled,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  note?: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-center gap-3 px-2 py-2 text-left disabled:opacity-60"
-    >
-      <span className={cn('flex-1', !on && 'text-muted-foreground')}>
-        {children}
-        {note && <span className="block text-sm">{note}</span>}
-      </span>
-      <span
-        aria-hidden
-        className={cn(
-          'flex h-8 w-16 shrink-0 items-center border-2 border-ink px-1 font-display text-xs',
-          on ? 'flex-row-reverse on-highlighter' : 'bg-muted',
-        )}
-      >
-        <span className="size-5 border-2 border-ink bg-card" />
-        <span className="flex-1 text-center">{on ? 'On' : 'Off'}</span>
-      </span>
-    </button>
-  );
-}
-
 export const noindex = { meta: [{ title: 'Backstage' }, { name: 'robots', content: 'noindex' }] };
 
 // Sends one change, then reloads the page data, even after an error, since part of a
