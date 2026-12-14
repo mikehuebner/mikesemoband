@@ -29,7 +29,8 @@ const WIDGET_HTML = `<a class="bit-widget-initializer"
   data-link-color="var(--highlighter)"
   data-link-text-color="var(--print-ink)"></a>`;
 
-export function BandsintownWidget() {
+// `hideEventId`: leave one show out of the list (the vote page hides the show being voted on).
+export function BandsintownWidget({ hideEventId }: { hideEventId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,5 +50,13 @@ export function BandsintownWidget() {
 
   // React never renders children here, so the widget can change this DOM freely.
   // styles.css restyles the widget through this id.
-  return <div ref={ref} id="bandsintown-shows" />;
+  // Each show in the widget links to bandsintown.com/e/<event id>. Digits only, so nothing
+  // odd can get into the CSS.
+  const hide = hideEventId?.replace(/\D/g, '');
+  return (
+    <>
+      {hide && <style>{`#bandsintown-shows a.bit-event[href*="/e/${hide}?"] { display: none; }`}</style>}
+      <div ref={ref} id="bandsintown-shows" />
+    </>
+  );
 }

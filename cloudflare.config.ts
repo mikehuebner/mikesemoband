@@ -24,6 +24,12 @@ export default defineConfig({
       // The band's inbox, and the Linear intake address (anyone with it can file issues).
       CONTACT_TO: bindings.secret(),
       LINEAR_INTAKE: bindings.secret(),
+      // Show-night vote (src/server/vote.ts): the band's shows come from Bandsintown.
+      BANDSINTOWN_API_KEY: bindings.secret(),
+      // /backstage sits behind Cloudflare Access. Team domain (e.g. "band.cloudflareaccess.com")
+      // and the Access application's audience tag. Unset in production = backstage stays locked.
+      ACCESS_TEAM_DOMAIN: bindings.secret(),
+      ACCESS_AUD: bindings.secret(),
     },
   },
 });

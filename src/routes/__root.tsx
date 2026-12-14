@@ -10,7 +10,7 @@ import { themeScript } from '@/lib/theme';
 
 import appCss from '../styles.css?url';
 
-const ogImageAlt = `${site.name}: a hand-drawn yellow lemon with the band name in black marker, on lined notebook paper`;
+const ogImageAlt = `${site.name}: a hand-drawn yellow lemon with the band name in black marker, on lined notebook paper with pen-drawn stars and hearts, above a highlighted tagline reading "Seattle's emo & pop-punk tribute band"`;
 
 const musicGroup = {
   '@context': 'https://schema.org',

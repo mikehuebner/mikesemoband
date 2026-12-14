@@ -1,0 +1,485 @@
+// Show-night vote: shows from Bandsintown, the ballot, votes, suggestions and visits in D1.
+// Timing rules live in src/lib/vote.ts; the server functions the pages call are in
+// src/server/vote.functions.ts. Tables: migrations/0002_vote.sql.
+import { env } from 'cloudflare:workers';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+import { site } from '@/lib/site';
+import {
+  localDay,
+  localToDate,
+  MAX_SONGS,
+  MAX_SUGGESTION,
+  randomPicks,
+  suggestionKey,
+  voteState,
+  voteWindow,
+  type VoteState,
+} from '@/lib/vote';
+import { errorText } from '@/server/turnstile';
+
+type ShowRow = {
+  id: string;
+  starts_at: string;
+  venue: string;
+  city: string;
+  song_ids: string | null;
+  setlist: string | null;
+  set_time: string | null;
+  closed_at: string | null;
+};
+export type Show = {
+  id: string;
+  startsAt: string;
+  venue: string;
+  city: string;
+  songIds: number[] | null;
+  setlist: number[];
+  setTime: string | null;
+  closedAt: string | null;
+};
+export type Song = { id: number; title: string; active: boolean };
+
+const toShow = (r: ShowRow): Show => ({
+  id: r.id,
+  startsAt: r.starts_at,
+  venue: r.venue,
+  city: r.city,
+  songIds: r.song_ids ? (JSON.parse(r.song_ids) as number[]) : null,
+  setlist: r.setlist ? (JSON.parse(r.setlist) as number[]) : [],
+  setTime: r.set_time,
+  closedAt: r.closed_at,
+});
+
+// Times sent to the page: ISO strings, so they survive the trip as JSON.
+const windowOf = (show: Show) => {
+  const { opensAt, closesAt } = voteWindow(show);
+  return { opensAt: opensAt.toISOString(), closesAt: closesAt.toISOString() };
+};
+
+// ---- Shows (Bandsintown → D1) ----------------------------------------------------------
+
+type BitEvent = {
+  id: string;
+  starts_at?: string;
+  datetime: string;
+  venue: { name: string; city: string; region: string };
+};
+const SYNC_EVERY_MS = 10 * 60_000;
+let syncedAt = 0; // per Worker isolate; good enough to keep Bandsintown calls rare
+
+// Copies the band's shows into D1 at most every 10 minutes. If Bandsintown is down, the
+// shows already in D1 still work.
+export async function syncShows() {
+  if (Date.now() - syncedAt < SYNC_EVERY_MS) return;
+  try {
+    const url = new URL(`https://rest.bandsintown.com/artists/id_${site.bandsintownId}/events`);
+    url.searchParams.set('app_id', env.BANDSINTOWN_API_KEY);
+    url.searchParams.set('date', 'all');
+    const res = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+    if (!res.ok) throw new Error(`bandsintown ${res.status}`);
+    const events = await res.json<BitEvent[]>();
+    if (!Array.isArray(events)) throw new Error('bandsintown: not a list');
+    const upsert = env.DB.prepare(
+      `INSERT INTO shows (id, starts_at, venue, city) VALUES (?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET starts_at = excluded.starts_at, venue = excluded.venue, city = excluded.city`,
+    );
+    const rows = events
+      .filter((e) => e.id && (e.starts_at || e.datetime))
+      .map((e) =>
+        upsert.bind(
+          String(e.id),
+          e.starts_at || e.datetime,
+          e.venue?.name ?? 'TBA',
+          [e.venue?.city, e.venue?.region].filter(Boolean).join(', '),
+        ),
+      );
+    if (rows.length) await env.DB.batch(rows);
+    syncedAt = Date.now();
+  } catch (error) {
+    console.error('vote: show sync failed', errorText(error));
+  }
+}
+
+export async function listShows() {
+  await syncShows();
+  const { results } = await env.DB.prepare('SELECT * FROM shows ORDER BY starts_at').all<ShowRow>();
+  return results.map(toShow);
+}
+
+async function getShow(id: string) {
+  await syncShows();
+  const row = await env.DB.prepare('SELECT * FROM shows WHERE id = ?').bind(id).first<ShowRow>();
+  return row ? toShow(row) : null;
+}
+
+const activeSongs = async () =>
+  (
+    await env.DB.prepare('SELECT id, title FROM songs WHERE active = 1 ORDER BY title').all<{
+      id: number;
+      title: string;
+    }>()
+  ).results;
+
+async function songsById(ids: number[]) {
+  if (!ids.length) return [];
+  const { results } = await env.DB.prepare(`SELECT id, title FROM songs WHERE id IN (${ids.map(() => '?').join(',')})`)
+    .bind(...ids)
+    .all<{ id: number; title: string }>();
+  // Keep the band's order.
+  return ids.flatMap((id) => results.find((s) => s.id === id) ?? []);
+}
+
+// The songs on the ballot. Once voting opens, a show nobody picked songs for gets
+// MAX_SONGS at random (the band forgot, the fans still get a vote). Setlist songs are skipped
+// unless that would leave too few for a vote.
+async function ballot(show: Show, state: VoteState) {
+  if (!show.songIds && state !== 'early') {
+    const active = await activeSongs();
+    const offered = active.filter((s) => !show.setlist.includes(s.id));
+    const picks = randomPicks(offered.length >= 2 ? offered : active, MAX_SONGS).map((s) => s.id);
+    // Only fills an empty ballot, so two fans arriving at once can't each pick a different one.
+    await env.DB.prepare('UPDATE shows SET song_ids = ? WHERE id = ? AND song_ids IS NULL')
+      .bind(JSON.stringify(picks), show.id)
+      .run();
+    const fresh = await env.DB.prepare('SELECT song_ids FROM shows WHERE id = ?')
+      .bind(show.id)
+      .first<string>('song_ids');
+    show.songIds = fresh ? (JSON.parse(fresh) as number[]) : [];
+  }
+  return songsById(show.songIds ?? []);
+}
+
+// ---- Fans --------------------------------------------------------------------------------
+
+// /vote: today's show, else the next one.
+export async function pickShowId(now: Date) {
+  const today = localDay(now);
+  return (await listShows()).find((s) => s.startsAt.slice(0, 10) >= today)?.id ?? null;
+}
+
+// Everything the fan page needs. Records the phone's first visit (and where it came from).
+export async function fanPage(eventId: string, device: string, source: string | undefined, now: Date) {
+  const show = await getShow(eventId);
+  if (!show) return null;
+  await env.DB.prepare('INSERT OR IGNORE INTO visits (show_id, device, source) VALUES (?, ?, ?)')
+    .bind(show.id, device, source?.slice(0, 32) || null)
+    .run();
+  const state = voteState(show, now);
+  const [songs, vote, suggestion, upcoming] = await Promise.all([
+    state === 'open' ? ballot(show, state) : [],
+    env.DB.prepare('SELECT 1 FROM votes WHERE show_id = ? AND device = ?').bind(show.id, device).first(),
+    env.DB.prepare('SELECT text FROM suggestions WHERE show_id = ? AND device = ?')
+      .bind(show.id, device)
+      .first<string>('text'),
+    // Any other show today or later, so the thank-you can point to where we play next.
+    env.DB.prepare('SELECT 1 FROM shows WHERE starts_at >= ? AND id != ? LIMIT 1').bind(localDay(now), show.id).first(),
+  ]);
+  return {
+    show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city },
+    ...windowOf(show),
+    // The server's clock (the demo bar's pretend time in dev), so the countdown can start from it.
+    now: now.toISOString(),
+    state,
+    songs,
+    voted: vote !== null,
+    hasShows: upcoming !== null,
+    suggestion,
+  };
+}
+
+type Result = { ok: true } | { ok: false; error: string };
+
+// One vote per phone per show, and it's final.
+export async function castVote(
+  eventId: string,
+  songId: number,
+  device: string,
+  source: string | null,
+  now: Date,
+): Promise<Result> {
+  const show = await getShow(eventId);
+  if (!show) return { ok: false, error: "We couldn't find that show." };
+  const state = voteState(show, now);
+  if (state !== 'open') return { ok: false, error: "Sorry! You've missed your window." };
+  if (!(await ballot(show, state)).some((s) => s.id === songId))
+    return { ok: false, error: "That song isn't on tonight's list." };
+  const { meta } = await env.DB.prepare(
+    'INSERT OR IGNORE INTO votes (show_id, device, song_id, source) VALUES (?, ?, ?, ?)',
+  )
+    .bind(show.id, device, songId, source)
+    .run();
+  if (!meta.changes) return { ok: false, error: 'This phone already voted for this show.' };
+  return { ok: true };
+}
+
+// Never counted as a vote. One per phone per show; a new one replaces the old.
+export async function suggest(eventId: string, text: string, device: string, now: Date): Promise<Result> {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean || !suggestionKey(clean)) return { ok: false, error: 'Type a song first.' };
+  if (clean.length > MAX_SUGGESTION) return { ok: false, error: 'Keep it to a song title.' };
+  const show = await getShow(eventId);
+  if (!show) return { ok: false, error: "We couldn't find that show." };
+  if (voteState(show, now) === 'over') return { ok: false, error: 'That show is over.' };
+  await env.DB.prepare(
+    `INSERT INTO suggestions (show_id, device, text, key) VALUES (?, ?, ?, ?)
+     ON CONFLICT (show_id, device) DO UPDATE SET text = excluded.text, key = excluded.key,
+       created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(show.id, device, clean, suggestionKey(clean))
+    .run();
+  return { ok: true };
+}
+
+// ---- Backstage ---------------------------------------------------------------------------
+
+let accessKeys: ReturnType<typeof createRemoteJWKSet> | undefined;
+
+// Cloudflare Access already stops strangers at the edge; this checks its signed token too,
+// so a missing Access rule doesn't leave backstage open. Locked in production until
+// ACCESS_TEAM_DOMAIN and ACCESS_AUD are set. Open on your own machine (vite dev).
+export async function requireBand(accessToken: string | undefined) {
+  if (import.meta.env.DEV) return;
+  const team = env.ACCESS_TEAM_DOMAIN;
+  const audience = env.ACCESS_AUD;
+  if (!team || !audience || !accessToken) throw new Error('Backstage is locked.');
+  accessKeys ??= createRemoteJWKSet(new URL(`https://${team}/cdn-cgi/access/certs`));
+  await jwtVerify(accessToken, accessKeys, { issuer: `https://${team}`, audience });
+}
+
+export async function backstageShows(now: Date) {
+  const shows = await listShows();
+  const { results: counts } = await env.DB.prepare(
+    `SELECT id,
+       (SELECT count(*) FROM visits WHERE show_id = shows.id) AS visits,
+       (SELECT count(*) FROM votes WHERE show_id = shows.id) AS votes,
+       (SELECT count(*) FROM suggestions WHERE show_id = shows.id) AS suggestions
+     FROM shows`,
+  ).all<{ id: string; visits: number; votes: number; suggestions: number }>();
+  const { results: requested } = await env.DB.prepare(
+    `SELECT min(text) AS text, count(*) AS n, count(DISTINCT show_id) AS shows
+     FROM suggestions GROUP BY key ORDER BY n DESC, text LIMIT 10`,
+  ).all<{ text: string; n: number; shows: number }>();
+  const today = localDay(now);
+  const rows = shows.map((s) => ({
+    id: s.id,
+    startsAt: s.startsAt,
+    venue: s.venue,
+    city: s.city,
+    state: voteState(s, now),
+    picked: !!s.songIds,
+    ...(counts.find((c) => c.id === s.id) ?? { visits: 0, votes: 0, suggestions: 0 }),
+  }));
+  return {
+    upcoming: rows.filter((s) => s.startsAt.slice(0, 10) >= today),
+    past: rows.filter((s) => s.startsAt.slice(0, 10) < today).reverse(),
+    requested,
+  };
+}
+
+export async function backstageShow(eventId: string, now: Date) {
+  const show = await getShow(eventId);
+  if (!show) return null;
+  const bind = <T>(sql: string) =>
+    env.DB.prepare(sql)
+      .bind(show.id)
+      .all<T>()
+      .then((r) => r.results);
+  const [ballotSongs, setlist, songs, tally, suggestions, sources] = await Promise.all([
+    songsById(show.songIds ?? []),
+    songsById(show.setlist),
+    activeSongs(),
+    bind<{ song_id: number; n: number }>('SELECT song_id, count(*) AS n FROM votes WHERE show_id = ? GROUP BY song_id'),
+    bind<{ text: string; n: number }>(
+      'SELECT min(text) AS text, count(*) AS n FROM suggestions WHERE show_id = ? GROUP BY key ORDER BY n DESC, text',
+    ),
+    bind<{ source: string; visits: number; votes: number }>(
+      `SELECT coalesce(v.source, 'direct') AS source, count(*) AS visits, count(x.device) AS votes
+       FROM visits v LEFT JOIN votes x ON x.show_id = v.show_id AND x.device = v.device
+       WHERE v.show_id = ? GROUP BY 1 ORDER BY visits DESC`,
+    ),
+  ]);
+  const votes = tally.reduce((n, t) => n + t.n, 0);
+  return {
+    show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city, setTime: show.setTime },
+    ...windowOf(show),
+    state: voteState(show, now),
+    closedByBand: !!show.closedAt,
+    picked: !!show.songIds,
+    results: ballotSongs
+      .map((s) => ({ ...s, votes: tally.find((t) => t.song_id === s.id)?.n ?? 0 }))
+      .sort((a, b) => b.votes - a.votes),
+    setlist,
+    songs,
+    suggestions,
+    stats: {
+      visits: sources.reduce((n, s) => n + s.visits, 0),
+      votes,
+      suggestions: suggestions.reduce((n, s) => n + s.n, 0),
+      sources,
+    },
+  };
+}
+
+// Generous: even a long night is well under this.
+const MAX_SETLIST = 40;
+
+export type ShowChange =
+  | { kind: 'songs'; songIds: number[] }
+  | { kind: 'setlist'; songIds: number[] }
+  | { kind: 'setTime'; setTime: string | null }
+  | { kind: 'close'; closed: boolean };
+
+export async function changeShow(eventId: string, change: ShowChange): Promise<Result> {
+  const show = await getShow(eventId);
+  if (!show) return { ok: false, error: "We couldn't find that show." };
+  const set = (sql: string, value: string | null) =>
+    env.DB.prepare(`UPDATE shows SET ${sql} = ? WHERE id = ?`).bind(value, show.id).run();
+
+  if (change.kind === 'songs') {
+    const voted = await env.DB.prepare('SELECT 1 FROM votes WHERE show_id = ? LIMIT 1').bind(show.id).first();
+    if (voted) return { ok: false, error: "Fans have already voted, so the list can't change." };
+    const active = await activeSongs();
+    const ids = [...new Set(change.songIds)].filter((id) => active.some((s) => s.id === id));
+    if (ids.length < 2 || ids.length > MAX_SONGS) return { ok: false, error: `Pick 2 to ${MAX_SONGS} songs.` };
+    await set('song_ids', JSON.stringify(ids));
+  } else if (change.kind === 'setlist') {
+    // Allowed any time, even during voting: it's only what the band plays anyway.
+    const active = await activeSongs();
+    const ids = [...new Set(change.songIds)].filter((id) => active.some((s) => s.id === id));
+    if (ids.length > MAX_SETLIST) return { ok: false, error: `A setlist can have up to ${MAX_SETLIST} songs.` };
+    await set('setlist', ids.length ? JSON.stringify(ids) : null);
+  } else if (change.kind === 'setTime') {
+    if (change.setTime !== null) {
+      try {
+        localToDate(change.setTime);
+      } catch {
+        return { ok: false, error: "That time doesn't look right." };
+      }
+    }
+    await set('set_time', change.setTime);
+  } else {
+    await set('closed_at', change.closed ? new Date().toISOString() : null);
+  }
+  return { ok: true };
+}
+
+export async function allSongs(): Promise<Song[]> {
+  const { results } = await env.DB.prepare('SELECT id, title, active FROM songs ORDER BY active DESC, title').all<{
+    id: number;
+    title: string;
+    active: number;
+  }>();
+  return results.map((s) => ({ ...s, active: !!s.active }));
+}
+
+export async function addSong(title: string): Promise<Result> {
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length > MAX_SUGGESTION) return { ok: false, error: 'Type a song title.' };
+  const { meta } = await env.DB.prepare('INSERT OR IGNORE INTO songs (title) VALUES (?)').bind(clean).run();
+  if (!meta.changes) return { ok: false, error: "That song's already on the list." };
+  return { ok: true };
+}
+
+export async function setSongActive(id: number, active: boolean): Promise<Result> {
+  await env.DB.prepare('UPDATE songs SET active = ? WHERE id = ?')
+    .bind(active ? 1 : 0, id)
+    .run();
+  return { ok: true };
+}
+
+// ---- Demo (vite dev only) ----------------------------------------------------------------
+
+type DemoMoment = 'early' | 'open' | 'ending' | 'closed' | 'over';
+
+// A pretend "now" for the demo bar, relative to the show.
+export function demoTime(
+  show: { startsAt: string; setTime?: string | null; closedAt?: string | null },
+  moment: DemoMoment,
+) {
+  const { opensAt, closesAt } = voteWindow(show);
+  const hour = 60 * 60_000;
+  if (moment === 'early') return new Date(opensAt.getTime() - 2 * hour);
+  if (moment === 'open') return new Date(closesAt.getTime() - hour);
+  if (moment === 'ending') return new Date(closesAt.getTime() - 20_000);
+  if (moment === 'closed') return new Date(closesAt.getTime() + 5 * 60_000);
+  return new Date(localToDate(`${show.startsAt.slice(0, 10)}T12:00`).getTime() + 24 * hour);
+}
+
+const FAKE_SUGGESTIONS = [
+  'Konstantine',
+  'konstantine!!',
+  'Seventeen Forever',
+  'The Anthem',
+  'All the Small Things',
+  'all the small things',
+  'Helena',
+  'Konstantine',
+  'Stacy’s Mom',
+];
+
+export async function demoShow(eventId: string) {
+  if (!import.meta.env.DEV) throw new Error('Demo only.');
+  return getShow(eventId);
+}
+
+// The demo bar's buttons: forget this phone's vote, add a crowd of pretend fans, or wipe
+// the show (votes, suggestions, visits, picked songs, set time, Close).
+export async function demoAction(eventId: string, device: string, action: 'clear' | 'crowd' | 'reset') {
+  if (!import.meta.env.DEV) throw new Error('Demo only.');
+  const show = await getShow(eventId);
+  if (!show) return;
+  if (action === 'reset') {
+    await env.DB.batch([
+      ...['votes', 'suggestions', 'visits'].map((t) =>
+        env.DB.prepare(`DELETE FROM ${t} WHERE show_id = ?`).bind(show.id),
+      ),
+      env.DB.prepare('UPDATE shows SET song_ids = NULL, set_time = NULL, closed_at = NULL WHERE id = ?').bind(show.id),
+    ]);
+    return;
+  }
+  if (action === 'clear') {
+    await env.DB.batch(
+      ['votes', 'suggestions', 'visits'].map((t) =>
+        env.DB.prepare(`DELETE FROM ${t} WHERE show_id = ? AND device = ?`).bind(show.id, device),
+      ),
+    );
+    return;
+  }
+  const songs = await ballot(show, 'open');
+  const weights = songs.map(() => Math.random() ** 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const pickSong = () => {
+    let r = Math.random() * total;
+    return songs.find((_, i) => (r -= weights[i]) <= 0) ?? songs[0];
+  };
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < 25; i++) {
+    const fan = `demo-${crypto.randomUUID()}`;
+    const source = Math.random() < 0.8 ? 'qr' : Math.random() < 0.5 ? 'ig' : null;
+    stmts.push(
+      env.DB.prepare('INSERT INTO visits (show_id, device, source) VALUES (?, ?, ?)').bind(show.id, fan, source),
+    );
+    if (songs.length && Math.random() < 0.85)
+      stmts.push(
+        env.DB.prepare('INSERT INTO votes (show_id, device, song_id, source) VALUES (?, ?, ?, ?)').bind(
+          show.id,
+          fan,
+          pickSong().id,
+          source,
+        ),
+      );
+    if (Math.random() < 0.35) {
+      const text = FAKE_SUGGESTIONS[Math.floor(Math.random() * FAKE_SUGGESTIONS.length)];
+      stmts.push(
+        env.DB.prepare('INSERT INTO suggestions (show_id, device, text, key) VALUES (?, ?, ?, ?)').bind(
+          show.id,
+          fan,
+          text,
+          suggestionKey(text),
+        ),
+      );
+    }
+  }
+  await env.DB.batch(stmts);
+}

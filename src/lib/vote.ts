@@ -1,0 +1,109 @@
+// Show-night vote: when voting is open, and which show /vote means. Shared by the
+// server (src/server/vote.ts) and the pages, so no Worker-only imports here.
+
+// Bandsintown gives venue-local times with no zone.
+// shortcut: every show is treated as Pacific; add a per-show zone if the band tours outside it.
+export const TIME_ZONE = 'America/Los_Angeles';
+export const OPENS_BEFORE_MS = 24 * 60 * 60_000; // voting opens a day before the show time
+export const CLOSES_BEFORE_MS = 30 * 60_000; // and closes 30 minutes before the band goes on
+export const MAX_SONGS = 6;
+export const MAX_SUGGESTION = 120;
+export const TURNSTILE_VOTE = 'vote';
+
+// The four things a fan can see after scanning.
+export type VoteState = 'early' | 'open' | 'closed' | 'over';
+// How backstage names them.
+export const STATE_LABEL: Record<VoteState, string> = {
+  early: 'Not open yet',
+  open: 'Voting open',
+  closed: 'Voting closed',
+  over: 'Done',
+};
+
+// startsAt/setTime: venue-local "YYYY-MM-DDTHH:MM[:SS]". closedAt: set when the band taps Close.
+export type ShowTimes = { startsAt: string; setTime?: string | null; closedAt?: string | null };
+
+const parts = new Intl.DateTimeFormat('en-US', {
+  timeZone: TIME_ZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+// The wall-clock time in TIME_ZONE at `at`, read as if it were UTC.
+function wallClock(at: number) {
+  const p = Object.fromEntries(parts.formatToParts(at).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+}
+
+// "2027-01-09T15:00:00" in TIME_ZONE → the real instant.
+export function localToDate(local: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local);
+  if (!m) throw new Error(`Not a local date-time: ${local}`);
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+  // Two passes so times next to a daylight-saving switch land on the right offset.
+  let t = wall - (wallClock(wall) - wall);
+  t = wall - (wallClock(t) - t);
+  return new Date(t);
+}
+
+// The date ("YYYY-MM-DD") it is in TIME_ZONE at `at`.
+export const localDay = (at: Date) => new Date(wallClock(at.getTime())).toISOString().slice(0, 10);
+// The local date-time ("YYYY-MM-DDTHH:MM") in TIME_ZONE at `at`, for <input type="datetime-local">.
+export const localDateTime = (at: Date) => new Date(wallClock(at.getTime())).toISOString().slice(0, 16);
+
+export function voteWindow({ startsAt, setTime }: ShowTimes) {
+  return {
+    opensAt: new Date(localToDate(startsAt).getTime() - OPENS_BEFORE_MS),
+    closesAt: new Date(localToDate(setTime || startsAt).getTime() - CLOSES_BEFORE_MS),
+  };
+}
+
+export function voteState(show: ShowTimes, now: Date): VoteState {
+  if (localDay(now) > show.startsAt.slice(0, 10)) return 'over';
+  const { opensAt, closesAt } = voteWindow(show);
+  if (show.closedAt || now >= closesAt) return 'closed';
+  if (now < opensAt) return 'early';
+  return 'open';
+}
+
+// /vote goes to today's show, else the next one. `shows` sorted by startsAt.
+export function pickShow<T extends { startsAt: string }>(shows: T[], now: Date): T | undefined {
+  const today = localDay(now);
+  return shows.find((s) => s.startsAt.slice(0, 10) >= today);
+}
+
+// What suggestions are counted by: "Mr. Brightside!!" and "mr brightside" are one song.
+export const suggestionKey = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+// Up to `count` random picks, for shows nobody picked songs for.
+export function randomPicks<T>(items: T[], count: number, random = Math.random): T[] {
+  const pool = [...items];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+// "Thu, Jan 8, 3:00 PM" in TIME_ZONE.
+export const formatWhen = (at: Date) =>
+  at.toLocaleString('en-US', {
+    timeZone: TIME_ZONE,
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });

@@ -19,6 +19,7 @@ import {
   KIND,
   LIMITS,
   needsMessage,
+  TURNSTILE_ACTION,
   validateContact,
   type ContactField,
   type ContactInput,
@@ -73,7 +74,7 @@ export function BookingForm() {
   // Rendered from the first step (hidden until the last) so the token is usually
   // ready by then. Off once sent: sending → error keeps the widget and resets it.
   const theme = useTheme();
-  const turnstile = useTurnstile(box, { enabled: !sent, theme });
+  const turnstile = useTurnstile(box, { enabled: !sent, theme, action: TURNSTILE_ACTION });
 
   // Touches `fields` so their errors show, and returns the ones with an error.
   const check = (fields: ContactField[]) => {

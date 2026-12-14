@@ -1,0 +1,64 @@
+// Run: pnpm test
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { localDay, localToDate, pickShow, randomPicks, suggestionKey, voteState, voteWindow } from './vote.ts';
+
+const at = (iso: string) => new Date(iso);
+
+test('localToDate reads Pacific wall-clock time, across daylight saving', () => {
+  assert.equal(localToDate('2027-01-09T15:00:00').toISOString(), '2027-01-09T23:00:00.000Z'); // PST
+  assert.equal(localToDate('2027-07-04T20:00').toISOString(), '2027-07-05T03:00:00.000Z'); // PDT
+  assert.equal(localToDate('2027-03-14T03:30').toISOString(), '2027-03-14T10:30:00.000Z'); // just after spring forward
+  assert.throws(() => localToDate('Jan 9'));
+});
+
+test('localDay is the Pacific date, not the UTC one', () => {
+  assert.equal(localDay(at('2027-01-10T05:00:00Z')), '2027-01-09'); // 9pm Pacific
+});
+
+// The real first show: Sunset Tavern, 3pm.
+const show = { startsAt: '2027-01-09T15:00:00' };
+
+test('window: opens 24 h before the show, closes 30 min before the set', () => {
+  const { opensAt, closesAt } = voteWindow(show);
+  assert.equal(opensAt.toISOString(), '2027-01-08T23:00:00.000Z'); // Jan 8, 3pm
+  assert.equal(closesAt.toISOString(), '2027-01-09T22:30:00.000Z'); // Jan 9, 2:30pm
+  // A later set time moves only the cutoff.
+  const late = voteWindow({ ...show, setTime: '2027-01-09T16:15' });
+  assert.equal(late.opensAt.toISOString(), opensAt.toISOString());
+  assert.equal(late.closesAt.toISOString(), '2027-01-09T23:45:00.000Z');
+});
+
+test('voteState walks early → open → closed → over', () => {
+  assert.equal(voteState(show, at('2027-01-08T22:59:59Z')), 'early');
+  assert.equal(voteState(show, at('2027-01-08T23:00:00Z')), 'open');
+  assert.equal(voteState(show, at('2027-01-09T22:29:59Z')), 'open');
+  assert.equal(voteState(show, at('2027-01-09T22:30:00Z')), 'closed');
+  assert.equal(voteState(show, at('2027-01-10T07:59:59Z')), 'closed'); // 11:59pm Pacific
+  assert.equal(voteState(show, at('2027-01-10T08:00:00Z')), 'over'); // midnight Pacific
+});
+
+test('the Close button closes voting early', () => {
+  assert.equal(voteState({ ...show, closedAt: '2027-01-09T20:00:00Z' }, at('2027-01-09T21:00:00Z')), 'closed');
+});
+
+test("pickShow: today's show, else the next one", () => {
+  const shows = [{ startsAt: '2027-01-09T15:00:00' }, { startsAt: '2027-02-01T20:00:00' }];
+  assert.equal(pickShow(shows, at('2027-01-09T23:30:00Z')), shows[0]); // after the show, same day
+  assert.equal(pickShow(shows, at('2027-01-10T09:00:00Z')), shows[1]);
+  assert.equal(pickShow(shows, at('2027-03-01T00:00:00Z')), undefined);
+});
+
+test('suggestionKey groups the same song typed differently', () => {
+  assert.equal(suggestionKey('Mr. Brightside!!'), suggestionKey('  mr brightside '));
+  assert.equal(suggestionKey('Sugar, We’re Goin Down'), 'sugar we re goin down');
+  assert.equal(suggestionKey('Beyoncé & Jay'), 'beyonce and jay');
+});
+
+test('randomPicks takes distinct items, at most count', () => {
+  const picks = randomPicks([1, 2, 3, 4, 5, 6, 7, 8], 6);
+  assert.equal(picks.length, 6);
+  assert.equal(new Set(picks).size, 6);
+  assert.equal(randomPicks([1, 2], 6).length, 2);
+});

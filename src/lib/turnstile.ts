@@ -1,8 +1,7 @@
-// Cloudflare Turnstile, the "are you human" check in front of /api/contact.
-// The server side is verifyTurnstile in src/server/contact.ts.
+// Cloudflare Turnstile, the "are you human" check in front of the booking form and the vote.
+// The server side is verifyTurnstile in src/server/turnstile.ts.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-import { TURNSTILE_ACTION } from '@/lib/contact';
 import type { Theme } from '@/lib/theme';
 
 type Turnstile = {
@@ -53,9 +52,10 @@ function loadSiteKey() {
 // Renders the widget into `box` while `enabled`, and again when the theme flips so
 // it matches the page. `reset` spends the token and asks for a new one: tokens are
 // single use, so call it after a failed send. A successful one turns `enabled` off.
+// `action` names the form; the server checks the token was minted for it.
 export function useTurnstile(
   box: RefObject<HTMLElement | null>,
-  { enabled, theme }: { enabled: boolean; theme: Theme | undefined },
+  { enabled, theme, action }: { enabled: boolean; theme: Theme | undefined; action: string },
 ) {
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
@@ -70,7 +70,7 @@ export function useTurnstile(
         if (cancelled || !box.current) return;
         widget.current = ts.render(box.current, {
           sitekey: siteKey,
-          action: TURNSTILE_ACTION,
+          action,
           theme,
           size: 'flexible',
           callback: (t: string) => {
@@ -93,7 +93,7 @@ export function useTurnstile(
       widget.current = null;
       setToken('');
     };
-  }, [box, enabled, theme]);
+  }, [box, enabled, theme, action]);
 
   const reset = () => {
     setToken('');
