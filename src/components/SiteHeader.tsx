@@ -46,7 +46,7 @@ const nav = [
     to: '/vote',
     search: { from: 'nav' },
     note: 'pick a song we play',
-    prop: 'stars',
+    prop: 'circle',
     pen: 'text-pen-blue',
   },
 ] as const;
@@ -67,13 +67,25 @@ const notes = [
   ['♪', '80%', '900ms', '-4px', 'text-marker-red'],
 ];
 
-function NavProp({ prop }: { prop: (typeof nav)[number]['prop'] }) {
+function NavProp({ prop, pen }: Pick<(typeof nav)[number], 'prop' | 'pen'>) {
   if (prop === 'stars')
     return stars.map(([x, y, delay, color]) => (
       <span key={x} className={cn('nav-star', color)} style={vars({ '--x': x, '--y': y, '--delay': delay })}>
         <Doodle kind="star" className="size-full fill-current" />
       </span>
     ));
+  // Circled in pen and ticked, like marking your pick on a ballot.
+  if (prop === 'circle')
+    return (
+      <>
+        <svg className={cn('nav-circle', pen)} viewBox="0 0 100 50" preserveAspectRatio="none">
+          <path d="M62 5 C88 4 98 15 96 26 C94 40 64 46 42 45 C17 44 3 35 4 23 C5 11 28 3 70 8" pathLength={1} />
+        </svg>
+        <svg className="nav-check text-marker-red" viewBox="0 0 24 24">
+          <path d="M4 13 L9.5 18.5 L21 4" pathLength={1} />
+        </svg>
+      </>
+    );
   if (prop === 'notes')
     return notes.map(([note, left, delay, x, color]) => (
       <span key={delay} className={cn('nav-note', color)} style={vars({ left, '--delay': delay, '--x': x })}>
@@ -118,7 +130,7 @@ export function SiteHeader() {
               className="nav-link relative rounded-md px-3 py-2 font-display text-lg tracking-wide outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span aria-hidden>
-                <NavProp prop={item.prop} />
+                <NavProp prop={item.prop} pen={item.pen} />
               </span>
               <span className="nav-label">{item.label}</span>
               <span aria-hidden className={cn('nav-squiggle', item.pen)}>

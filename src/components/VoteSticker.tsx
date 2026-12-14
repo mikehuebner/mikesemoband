@@ -8,8 +8,9 @@ import { buttonVariants } from '@/components/ui/button';
 import { useFloat } from '@/lib/list-motion';
 
 // While a show's vote is open, a sticker floats at the bottom of every page, so fans who
-// didn't scan the QR code still find it. Not on the vote page itself or backstage. Closing it
-// lasts until the page is reloaded.
+// didn't scan the QR code still find it. Once this phone has voted it just says thanks,
+// instead of asking again. Not on the vote page itself or backstage. Closing it lasts until
+// the page is reloaded.
 export function VoteSticker() {
   const vote = useLoaderData({ from: rootRouteId });
   const { pathname } = useLocation();
@@ -30,25 +31,32 @@ export function VoteSticker() {
               // Hover peels it up off the page and straightens it; pressing the link stamps it flat
               // into its shadow. Pressing the ✕ doesn't. With reduced motion only the shadow and
               // colour change. Tailwind's `hover:` only fires on devices that can really hover.
-              'transition-[translate,rotate,box-shadow,background-color] duration-150 ease-out',
-              'hover:shadow-[6px_6px_0_var(--ink)] motion-safe:hover:-translate-0.5 motion-safe:hover:rotate-0',
-              'has-[a:active]:bg-highlighter/85 has-[a:active]:shadow-none motion-safe:has-[a:active]:translate-1',
+              // The thank-you isn't a link, so it stays put.
+              !vote.voted && [
+                'transition-[translate,rotate,box-shadow,background-color] duration-150 ease-out',
+                'hover:shadow-[6px_6px_0_var(--ink)] motion-safe:hover:-translate-0.5 motion-safe:hover:rotate-0',
+                'has-[a:active]:bg-highlighter/85 has-[a:active]:shadow-none motion-safe:has-[a:active]:translate-1',
+              ],
             )}
           >
-            <Link
-              to="/vote/$eventId"
-              params={{ eventId: vote.id }}
-              search={{ from: 'sticker' }}
-              className="block p-3 pr-12 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <span className="font-display text-2xl leading-tight">
-                Vote what you want to hear {vote.tonight ? 'tonight' : `at ${vote.venue}`}
-                <ArrowRightIcon
-                  aria-hidden
-                  className="ml-1 inline size-5 align-[-0.1em] transition-transform duration-150 motion-safe:group-hover:translate-x-1"
-                />
-              </span>
-            </Link>
+            {vote.voted ? (
+              <p className="p-3 pr-12 font-display text-2xl leading-tight">Thanks for voting!</p>
+            ) : (
+              <Link
+                to="/vote/$eventId"
+                params={{ eventId: vote.id }}
+                search={{ from: 'sticker' }}
+                className="block p-3 pr-12 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="font-display text-2xl leading-tight">
+                  Vote what you want to hear {vote.tonight ? 'tonight' : `at ${vote.venue}`}
+                  <ArrowRightIcon
+                    aria-hidden
+                    className="ml-1 inline size-5 align-[-0.1em] transition-transform duration-150 motion-safe:group-hover:translate-x-1"
+                  />
+                </span>
+              </Link>
+            )}
             <button
               type="button"
               aria-label="Hide the vote notice"

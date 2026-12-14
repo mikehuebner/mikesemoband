@@ -29,9 +29,15 @@ const FAN = 'fan'; // random ID per phone: one vote per phone per show
 const DEMO_NOW = 'demo_now'; // the demo bar's pretend time (vite dev only)
 const YEAR = 365 * 24 * 60 * 60;
 
-function device() {
+// This phone's id if it already has one, without handing out a new one.
+function knownDevice() {
   const id = getCookie(FAN);
-  if (id && /^[\w-]{8,64}$/.test(id)) return id;
+  return id && /^[\w-]{8,64}$/.test(id) ? id : undefined;
+}
+
+function device() {
+  const id = knownDevice();
+  if (id) return id;
   const fresh = crypto.randomUUID();
   setCookie(FAN, fresh, { httpOnly: true, secure: !import.meta.env.DEV, sameSite: 'lax', path: '/', maxAge: YEAR });
   return fresh;
@@ -62,7 +68,7 @@ const obj = (d: unknown) => {
 
 export const pickShowFn = createServerFn({ method: 'GET' }).handler(() => pickShowId(now()));
 
-export const openVoteFn = createServerFn({ method: 'GET' }).handler(() => openVote(now()));
+export const openVoteFn = createServerFn({ method: 'GET' }).handler(() => openVote(now(), knownDevice()));
 
 export const fanPageFn = createServerFn({ method: 'GET' })
   .validator((d: unknown) => {

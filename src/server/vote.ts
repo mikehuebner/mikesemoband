@@ -165,11 +165,17 @@ export async function pickShowId(now: Date) {
   return (upcoming.find((s) => voteState(s, now) === 'open') ?? upcoming[0])?.id ?? null;
 }
 
+async function hasVoted(showId: string, device: string) {
+  return (
+    (await env.DB.prepare('SELECT 1 FROM votes WHERE show_id = ? AND device = ?').bind(showId, device).first()) !== null
+  );
+}
+
 // The show fans can vote for right now, if any, so the site only points at the vote while
-// there's something to do there. Skips the Bandsintown sync: this runs on every page, and the
-// QR code and backstage visits keep the shows table fresh.
-// Only the timing columns, to keep it cheap.
-export async function openVote(now: Date) {
+// there's something to do there, and whether this phone already voted on it.
+// Skips the Bandsintown sync: this runs on every page, and the QR code and backstage visits
+// keep the shows table fresh. Only the timing columns, to keep it cheap.
+export async function openVote(now: Date, device?: string) {
   const { results } = await env.DB.prepare(
     'SELECT id, venue, starts_at, set_time, closed_at FROM shows WHERE starts_at >= ? ORDER BY starts_at',
   )
@@ -178,7 +184,9 @@ export async function openVote(now: Date) {
   const show = results.find(
     (r) => voteState({ startsAt: r.starts_at, setTime: r.set_time, closedAt: r.closed_at }, now) === 'open',
   );
-  return show ? { id: show.id, venue: show.venue, tonight: show.starts_at.slice(0, 10) === localDay(now) } : null;
+  if (!show) return null;
+  const voted = device ? await hasVoted(show.id, device) : false;
+  return { id: show.id, venue: show.venue, tonight: show.starts_at.slice(0, 10) === localDay(now), voted };
 }
 
 // Everything the fan page needs. Records the phone's first visit (and where it came from).
@@ -189,9 +197,9 @@ export async function fanPage(eventId: string, device: string, source: string | 
     .bind(show.id, device, source?.slice(0, 32) || null)
     .run();
   const state = voteState(show, now);
-  const [songs, vote, suggestion, upcoming] = await Promise.all([
+  const [songs, voted, suggestion, upcoming] = await Promise.all([
     state === 'open' ? ballot(show, state) : [],
-    env.DB.prepare('SELECT 1 FROM votes WHERE show_id = ? AND device = ?').bind(show.id, device).first(),
+    hasVoted(show.id, device),
     env.DB.prepare('SELECT text FROM suggestions WHERE show_id = ? AND device = ?')
       .bind(show.id, device)
       .first<string>('text'),
@@ -205,7 +213,7 @@ export async function fanPage(eventId: string, device: string, source: string | 
     now: now.toISOString(),
     state,
     songs,
-    voted: vote !== null,
+    voted,
     hasShows: upcoming !== null,
     suggestion,
   };
