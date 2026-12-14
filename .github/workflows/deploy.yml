@@ -47,3 +47,28 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # One GitHub release per deploy that went out, named by Seattle date: 2026.12.13, then
+  # 2026.12.13.2 for a second deploy that day. Notes list the commits since the last release.
+  # Its own job, so only this step (not the npm packages above) can write to the repo.
+  release:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A re-run of an already released commit isn't a new release.
+          if [ -n "$(git tag --points-at HEAD)" ]; then exit 0; fi
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          base=$(TZ=America/Los_Angeles date +%Y.%m.%d)
+          tag=$base n=1
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do n=$((n + 1)) tag="$base.$n"; done
+          notes=$(git log --no-merges --format='- %s' "${prev:+$prev..}HEAD")
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes "$notes"
