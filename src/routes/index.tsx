@@ -6,8 +6,9 @@ import { BandTicker } from '@/components/BandTicker';
 import { Logo } from '@/components/Logo';
 import { MailingListForm } from '@/components/MailingListForm';
 import { MemberCarousel } from '@/components/MemberCarousel';
+import { PhotoStack } from '@/components/PhotoStack';
 import { Placeholder } from '@/components/Placeholder';
-import { Doodle, Pin, Polaroid } from '@/components/Scrapbook';
+import { Doodle, Pin } from '@/components/Scrapbook';
 import { RansomText, SectionHeading } from '@/components/SectionHeading';
 import { buttonVariants } from '@/components/ui/button';
 import { pageHead } from '@/lib/head';
@@ -66,8 +67,7 @@ function Home() {
           </div>
 
           <div className="relative mx-auto w-full max-w-sm">
-            {/* PLACEHOLDER: live band photo. */}
-            <Polaroid label="Live band photo" caption="us, being loud" className="rotate-3" />
+            <PhotoStack />
             <div
               aria-hidden
               className="absolute -top-8 -left-8 flex size-32 -rotate-12 items-center justify-center bg-highlighter text-center font-display text-base leading-tight text-print-ink sm:-left-12"

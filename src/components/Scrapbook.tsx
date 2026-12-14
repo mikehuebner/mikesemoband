@@ -44,10 +44,25 @@ export function Doodle({ kind, className }: { kind: keyof typeof doodles; classN
   );
 }
 
-export function Polaroid({ label, caption, className }: { label: string; caption: string; className?: string }) {
+export function Polaroid({
+  label,
+  caption,
+  src,
+  className,
+}: {
+  /** The photo's alt text, or the placeholder's label when there's no `src`. */
+  label: string;
+  caption: string;
+  src?: string;
+  className?: string;
+}) {
   return (
     <figure className={cn('border-2 border-ink bg-card p-3 pb-2 shadow-[5px_5px_0_var(--ink)]', className)}>
-      <Placeholder label={label} className="aspect-square rounded-none" />
+      {src ? (
+        <img src={src} alt={label} className="aspect-square w-full bg-muted object-cover" />
+      ) : (
+        <Placeholder label={label} className="aspect-square rounded-none" />
+      )}
       <figcaption className="mt-2 text-center font-display text-lg">{caption}</figcaption>
     </figure>
   );
