@@ -4,6 +4,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 // The row bleeds to both edges of the screen so cards run off the sides rather than
 // being clipped at the content column. --bleed is the gap from the screen edge to that
 // column (max-w-6xl + px-4 in the page's Section), so the first card lines up with the heading.
+import { useInView } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Polaroid, tilts } from '@/components/Scrapbook';
@@ -14,6 +15,9 @@ import type { Member } from '@/server/photos';
 export function MemberCarousel({ members }: { members: Member[] }) {
   const track = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
+  // Once the row is about a screen away, fetch every member's photo, not just the ones in
+  // view, so swiping to the next card never waits on its photo. There are only a handful.
+  const near = useInView(track, { once: true, margin: '100% 0px' });
 
   useEffect(() => {
     const el = track.current;
@@ -56,6 +60,8 @@ export function MemberCarousel({ members }: { members: Member[] }) {
             <Polaroid
               label={member.photo ? [member.name, member.role.toLowerCase()].filter(Boolean).join(', ') : 'Photo'}
               photo={member.photo ?? undefined}
+              placeholder={member.placeholder}
+              eager={near}
               sizes="(min-width: 1024px) 288px, (min-width: 640px) 256px, 78vw"
               caption={[member.name, member.role.toLowerCase()].filter(Boolean).join(' • ')}
               className={tilts[i % tilts.length]}

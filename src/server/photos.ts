@@ -1,12 +1,12 @@
 // Band members and photos: details in D1 (migrations/0003_photos.sql), images in the PHOTOS
 // R2 bucket under each photo's id, resized on the way out by the Images binding.
 // The server functions the pages call are in src/server/photos.functions.ts.
-import { env } from 'cloudflare:workers';
+import { env, waitUntil } from 'cloudflare:workers';
 
 import { imageFormat, isPhotoId, isWidth, MAX_UPLOAD, shift, TRASH_DAYS } from '@/lib/photos';
 
-export type Photo = { id: string; caption: string; alt: string };
-export type Member = { id: number; name: string; role: string; photo: string | null };
+export type Photo = { id: string; caption: string; alt: string; placeholder: string | null };
+export type Member = { id: number; name: string; role: string; photo: string | null; placeholder: string | null };
 export type Removed = { id: string; caption: string; removedAt: string };
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -14,10 +14,10 @@ const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
 const PILE = 'member_id IS NULL AND removed_at IS NULL';
 
 const pileQuery = () =>
-  env.DB.prepare(`SELECT id, caption, alt FROM photos WHERE ${PILE} ORDER BY position, created_at DESC`);
+  env.DB.prepare(`SELECT id, caption, alt, placeholder FROM photos WHERE ${PILE} ORDER BY position, created_at DESC`);
 const membersQuery = () =>
   env.DB.prepare(
-    `SELECT m.id, m.name, m.role, p.id AS photo FROM members m
+    `SELECT m.id, m.name, m.role, p.id AS photo, p.placeholder FROM members m
      LEFT JOIN photos p ON p.member_id = m.id AND p.removed_at IS NULL
      ORDER BY m.position, m.id`,
   );
@@ -36,6 +36,7 @@ export async function homeMedia() {
 
 export async function backstagePhotos() {
   await purge();
+  waitUntil(fillPlaceholders().catch((error: unknown) => console.error('Filling in placeholders failed', error)));
   const [pile, removed] = await env.DB.batch([
     pileQuery(),
     env.DB.prepare(
@@ -68,6 +69,42 @@ async function purge() {
   }
 }
 
+// ---- Placeholders ----
+
+// A 16px copy of the photo, cropped like the real one, small enough (a couple hundred bytes) to
+// send inside the page. Blurred on screen, it stands in until the photo arrives. Made once per
+// photo, so it costs one of Images' free 5,000 a month only in the month it's made. If Images
+// fails, the photo still goes up; the Photos tab tries again later.
+async function placeholderFor(id: string, bytes: ArrayBuffer) {
+  try {
+    const out = await env.IMAGES.input(new Blob([bytes]).stream())
+      .transform({ width: 16, height: 16, fit: 'cover', gravity: 'face' })
+      .output({ format: 'image/webp', quality: 50 });
+    const tiny = new Uint8Array(await out.response().arrayBuffer());
+    return `data:image/webp;base64,${btoa(String.fromCharCode(...tiny))}`;
+  } catch (error) {
+    console.error('Placeholder failed', id, error);
+    return null;
+  }
+}
+
+// Photos without a placeholder: ones from before placeholders, or where Images failed at upload.
+// Runs in the background when the band opens the Photos tab, a few at a time, so the tab never
+// waits on it. Anything it misses is tried again next time.
+async function fillPlaceholders() {
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM photos WHERE placeholder IS NULL ORDER BY created_at DESC LIMIT 10`,
+  ).all<{
+    id: string;
+  }>();
+  for (const { id } of results) {
+    const original = await env.PHOTOS.get(id);
+    if (!original) continue;
+    const placeholder = await placeholderFor(id, await original.arrayBuffer());
+    if (placeholder) await env.DB.prepare(`UPDATE photos SET placeholder = ? WHERE id = ?`).bind(placeholder, id).run();
+  }
+}
+
 // ---- Photos ----
 
 // A new pile photo goes on top. A new member photo replaces theirs, which goes to the trash.
@@ -87,11 +124,12 @@ export async function addPhoto(file: File, memberId: number | null): Promise<Res
   }
 
   const id = crypto.randomUUID();
-  await env.PHOTOS.put(id, await file.arrayBuffer(), { httpMetadata: { contentType: 'image/jpeg' } });
+  const bytes = await file.arrayBuffer();
+  await env.PHOTOS.put(id, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
   const insert = env.DB.prepare(
-    `INSERT INTO photos (id, member_id, caption, position)
-     VALUES (?, ?, ?, (SELECT coalesce(min(position), 0) - 1 FROM photos WHERE ${PILE}))`,
-  ).bind(id, memberId, caption);
+    `INSERT INTO photos (id, member_id, caption, placeholder, position)
+     VALUES (?, ?, ?, ?, (SELECT coalesce(min(position), 0) - 1 FROM photos WHERE ${PILE}))`,
+  ).bind(id, memberId, caption, await placeholderFor(id, bytes));
   const replaced = env.DB.prepare(
     `UPDATE photos SET removed_at = ${NOW} WHERE member_id = ? AND removed_at IS NULL`,
   ).bind(memberId);
@@ -237,6 +275,8 @@ export async function servePhoto(request: Request, id: string) {
 function sendVaried(res: Response) {
   const out = new Response(res.body, res);
   out.headers.set('Vary', 'Accept');
-  out.headers.set('Cache-Control', 'private, max-age=86400');
+  // Immutable: an id and width always give the same picture (a new photo gets a new id), so a
+  // reload needn't ask again.
+  out.headers.set('Cache-Control', 'private, max-age=86400, immutable');
   return out;
 }

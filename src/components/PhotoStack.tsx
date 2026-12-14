@@ -18,8 +18,13 @@ const HOLD_MS = 5000;
 const TOSSED = 'translate(70%, -6%) rotate(14deg)';
 const SIZES = '(min-width: 640px) 384px, 90vw';
 // Cards stacked in one spot all count as on screen, so lazy loading can't hold any back.
-// Only the top few load; the rest load as they come up.
+// Only the top few load, plus the bottom one for swiping back; the rest load as they come up.
 const LOADED = 3;
+// How far a trackpad swipe goes sideways before it flips, and how long the trackpad has to go
+// quiet before the next swipe counts. One swipe sends a burst of wheel events that keeps
+// coming while it coasts, and that should flip just once.
+const SWIPE_PX = 40;
+const SWIPE_QUIET_MS = 200;
 
 // Alt text falls back to the caption, so a photo nobody described still says something.
 const label = (photo: Photo) => photo.alt || photo.caption || 'The band playing live';
@@ -31,16 +36,21 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
   const [held, setHeld] = useState({ hover: false, focus: false });
   const cards = useRef<(HTMLLIElement | null)[]>([]);
   const busy = useRef(false);
+  const list = useRef<HTMLUListElement>(null);
+  const swipe = useRef({ dx: 0, done: false, quiet: 0 });
   const running = count > 1 && !paused && !held.hover && !held.focus;
 
-  async function next() {
-    const card = cards.current[top];
-    if (busy.current || !card) return;
+  // Forward tosses the top card aside and slides it back in at the bottom. Back does the
+  // reverse: pulls the bottom card out to the side and slides it in on top.
+  async function flip(by: 1 | -1) {
+    const after = (top + by + count) % count;
+    const card = cards.current[by === 1 ? top : after];
+    const oldTop = cards.current[top];
+    if (busy.current || !card || !oldTop) return;
     busy.current = true;
-    const after = (top + 1) % count;
     // The old top card goes inert (and some browsers blur it then), so note focus
     // first and carry it over to the new top card.
-    const hadFocus = card.contains(document.activeElement);
+    const hadFocus = oldTop.contains(document.activeElement);
     const refocus = () => {
       if (hadFocus) cards.current[after]?.querySelector('button')?.focus();
     };
@@ -54,7 +64,7 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
         fill: 'forwards',
       });
       await out.finished;
-      // Drop it to the bottom of the pile while it's off to the side, then slide it home.
+      // Restack the pile while it's off to the side, then slide it home.
       flushSync(() => setTop(after));
       refocus();
       const back = card.animate([{ transform: TOSSED }, { transform: 'none' }], {
@@ -66,6 +76,32 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
     }
     busy.current = false;
   }
+  const next = () => flip(1);
+
+  // Two-finger sideways swipes on a trackpad: left for the next photo, right for the last one.
+  // Up and down still scroll the page. Not a React onWheel, which can't stop the browser
+  // reading the swipe as Back or Forward.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const s = swipe.current;
+      clearTimeout(s.quiet);
+      s.quiet = window.setTimeout(() => {
+        s.dx = 0;
+        s.done = false;
+      }, SWIPE_QUIET_MS);
+      if (s.done) return;
+      s.dx += e.deltaX;
+      if (Math.abs(s.dx) < SWIPE_PX) return;
+      s.done = true;
+      void flip(s.dx > 0 ? 1 : -1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  });
 
   // Restarts after every flip, so a tap gets a full turn before the next one.
   useEffect(() => {
@@ -82,8 +118,9 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
         label={label(photo)}
         caption={photo.caption}
         photo={photo.id}
+        placeholder={photo.placeholder}
         sizes={SIZES}
-        eager
+        priority
         className="rotate-3"
       />
     );
@@ -95,6 +132,7 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
           Mouse only: a tap's pointerleave can't be counted on. Keyboard focus only: a
           mouse click leaves the photo focused, and the pile should keep going. */}
       <ul
+        ref={list}
         aria-live={running ? 'off' : 'polite'}
         className="grid"
         onPointerEnter={(e) => e.pointerType === 'mouse' && setHeld((h) => ({ ...h, hover: true }))}
@@ -124,9 +162,13 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
                 label={label(photo)}
                 caption={photo.caption}
                 photo={photo.id}
+                placeholder={photo.placeholder}
                 sizes={SIZES}
-                deferred={depth >= LOADED}
+                deferred={depth >= LOADED && depth !== count - 1}
                 eager
+                // The first photo is on top when the page opens. The next two are already
+                // loading underneath, so a flip never waits.
+                priority={i === 0}
               />
               {/* Laid over the photo rather than wrapping it, so the caption still reads as a caption. */}
               <button

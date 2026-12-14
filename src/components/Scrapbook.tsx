@@ -1,5 +1,6 @@
 // Bits of the cut-and-paste scrapbook look: pins, pen doodles, polaroids.
 import { cn } from 'cn';
+import type { SyntheticEvent } from 'react';
 
 import { Placeholder } from '@/components/Placeholder';
 import { photoSrc, photoSrcSet } from '@/lib/photos';
@@ -45,13 +46,26 @@ export function Doodle({ kind, className }: { kind: keyof typeof doodles; classN
   );
 }
 
+// Rendered on the server, a photo may arrive before React takes over, and then it just shows.
+// One still loading by then, or added later, is hidden over its placeholder until it arrives,
+// then fades in.
+function hideUntilLoaded(img: HTMLImageElement | null) {
+  if (img && !img.complete) img.dataset.pending = '';
+}
+// On error too, so the browser's broken-image box and alt text show.
+function reveal(e: SyntheticEvent<HTMLImageElement>) {
+  delete e.currentTarget.dataset.pending;
+}
+
 export function Polaroid({
   label,
   caption,
   photo,
+  placeholder,
   sizes,
   deferred,
   eager,
+  priority,
   className,
 }: {
   /** The photo's alt text, or the placeholder's label when there's no `photo`. */
@@ -59,28 +73,42 @@ export function Polaroid({
   caption: string;
   /** A photo id from the PHOTOS bucket (src/server/photos.ts). */
   photo?: string;
+  /** The photo's tiny data: URL, shown blurred while the photo loads. */
+  placeholder?: string | null;
   /** How wide the polaroid is on screen, so the browser picks the right size. */
   sizes?: string;
-  /** Hidden under other cards: a blank square now, the photo once it's near the top. */
+  /** Hidden under other cards: just the placeholder now, the photo once it's near the top. */
   deferred?: boolean;
-  /** On screen when the page opens, so the browser shouldn't wait to fetch it. */
+  /** Fetch now instead of when it's scrolled near. */
   eager?: boolean;
+  /** The main photo on screen when the page opens: fetched first. React's server render also
+   * preloads it from the page's <head>. */
+  priority?: boolean;
   className?: string;
 }) {
   return (
     <figure className={cn('border-2 border-ink bg-card p-3 pb-2 shadow-[5px_5px_0_var(--ink)]', className)}>
-      {photo && deferred && <div className="aspect-square bg-muted" />}
-      {photo && !deferred && (
-        <img
-          src={photoSrc(photo)}
-          srcSet={photoSrcSet(photo)}
-          sizes={sizes}
-          width={800}
-          height={800}
-          alt={label}
-          loading={eager ? 'eager' : 'lazy'}
-          className="aspect-square w-full bg-muted object-cover"
-        />
+      {photo && (
+        <div className="relative aspect-square overflow-hidden bg-muted">
+          {/* Scaled up so the blur doesn't fade out at the edges. */}
+          {placeholder && <img src={placeholder} alt="" className="absolute inset-0 size-full scale-125 blur-xl" />}
+          {!deferred && (
+            <img
+              ref={hideUntilLoaded}
+              onLoad={reveal}
+              onError={reveal}
+              src={photoSrc(photo)}
+              srcSet={photoSrcSet(photo)}
+              sizes={sizes}
+              width={800}
+              height={800}
+              alt={label}
+              loading={eager || priority ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : undefined}
+              className="relative size-full object-cover transition-opacity duration-300 data-pending:opacity-0 data-pending:transition-none motion-reduce:transition-none"
+            />
+          )}
+        </div>
       )}
       {!photo && <Placeholder label={label} className="aspect-square rounded-none" />}
       <figcaption className="mt-2 text-center font-display text-lg">{caption}</figcaption>

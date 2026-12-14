@@ -42,6 +42,8 @@ Before the first deploy:
 
 The pile of photos at the top of the home page and the member list are edited at `/backstage/photos` and `/backstage/members` (band only). Changes show on the next page load; there's no build or deploy. Photos are shrunk to a JPEG on the phone before upload, stored in R2 under a random ID, and resized by Cloudflare Images at `/img/<id>?w=400|800|1200`. The free Images plan covers 5,000 sizes a month and never bills; past that, the original is sent instead. Removed photos wait in the trash for 30 days.
 
+Each photo also gets a tiny placeholder at upload, saved in D1 and sent inside the page, so a blurred version shows straight away and the photo fades in over it. It costs one more Images size per photo, once. Apply `migrations/0005_photo_placeholders.sql` before this code reaches `main`, or the home page shows no photos or members. Photos from before it get their placeholders, ten at a time, whenever someone opens the Photos tab in Backstage.
+
 Before the first deploy:
 
 1. Create the R2 bucket `mikesemoband-photos`.
