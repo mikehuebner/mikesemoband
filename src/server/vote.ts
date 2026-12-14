@@ -6,6 +6,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 import { site } from '@/lib/site';
 import {
+  FAN_PICK,
   localDay,
   localToDate,
   MAX_SONGS,
@@ -13,6 +14,8 @@ import {
   randomPicks,
   suggestionKey,
   voteState,
+  voteWinners,
+  type SongTally,
   voteWindow,
   type VoteState,
 } from '@/lib/vote';
@@ -46,7 +49,8 @@ const toShow = (r: ShowRow): Show => ({
   venue: r.venue,
   city: r.city,
   songIds: r.song_ids ? (JSON.parse(r.song_ids) as number[]) : null,
-  setlist: r.setlist ? (JSON.parse(r.setlist) as number[]) : [],
+  // NULL means the band hasn't touched it: every show starts with just the fan pick.
+  setlist: r.setlist ? (JSON.parse(r.setlist) as number[]) : [FAN_PICK],
   setTime: r.set_time,
   closedAt: r.closed_at,
 });
@@ -256,10 +260,6 @@ export async function backstageShows(now: Date) {
        (SELECT count(*) FROM suggestions WHERE show_id = shows.id) AS suggestions
      FROM shows`,
   ).all<{ id: string; visits: number; votes: number; suggestions: number }>();
-  const { results: requested } = await env.DB.prepare(
-    `SELECT min(text) AS text, count(*) AS n, count(DISTINCT show_id) AS shows
-     FROM suggestions GROUP BY key ORDER BY n DESC, text LIMIT 10`,
-  ).all<{ text: string; n: number; shows: number }>();
   const today = localDay(now);
   const rows = shows.map((s) => ({
     id: s.id,
@@ -273,7 +273,30 @@ export async function backstageShows(now: Date) {
   return {
     upcoming: rows.filter((s) => s.startsAt.slice(0, 10) >= today),
     past: rows.filter((s) => s.startsAt.slice(0, 10) < today).reverse(),
-    requested,
+  };
+}
+
+// The Fans tab: totals over every show, who won each vote, and what fans keep asking for.
+export async function fanStats() {
+  const [totals, tally, requested] = await Promise.all([
+    env.DB.prepare(
+      `SELECT (SELECT count(*) FROM visits) AS visits, (SELECT count(*) FROM votes) AS votes,
+         (SELECT count(*) FROM suggestions) AS suggestions`,
+    ).first<{ visits: number; votes: number; suggestions: number }>(),
+    env.DB.prepare(
+      `SELECT v.show_id AS showId, s.venue, s.starts_at AS startsAt, so.title, count(*) AS n
+       FROM votes v JOIN shows s ON s.id = v.show_id JOIN songs so ON so.id = v.song_id
+       GROUP BY v.show_id, v.song_id ORDER BY s.starts_at DESC, so.title`,
+    ).all<SongTally>(),
+    env.DB.prepare(
+      `SELECT min(text) AS text, count(*) AS n, count(DISTINCT show_id) AS shows
+       FROM suggestions GROUP BY key ORDER BY n DESC, text LIMIT 20`,
+    ).all<{ text: string; n: number; shows: number }>(),
+  ]);
+  return {
+    totals: totals ?? { visits: 0, votes: 0, suggestions: 0 },
+    winners: voteWinners(tally.results),
+    requested: requested.results,
   };
 }
 
@@ -300,6 +323,7 @@ export async function backstageShow(eventId: string, now: Date) {
     ),
   ]);
   const votes = tally.reduce((n, t) => n + t.n, 0);
+  const byId = new Map(setlist.map((s) => [s.id, s]));
   return {
     show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city, setTime: show.setTime },
     ...windowOf(show),
@@ -309,7 +333,8 @@ export async function backstageShow(eventId: string, now: Date) {
     results: ballotSongs
       .map((s) => ({ ...s, votes: tally.find((t) => t.song_id === s.id)?.n ?? 0 }))
       .sort((a, b) => b.votes - a.votes),
-    setlist,
+    // The fan pick keeps its place in the band's order; the page draws that row its own way.
+    setlist: show.setlist.flatMap((id) => (id === FAN_PICK ? [{ id, title: 'Fan pick' }] : (byId.get(id) ?? []))),
     songs,
     suggestions,
     stats: {
@@ -346,9 +371,10 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
   } else if (change.kind === 'setlist') {
     // Allowed any time, even during voting: it's only what the band plays anyway.
     const active = await activeSongs();
-    const ids = [...new Set(change.songIds)].filter((id) => active.some((s) => s.id === id));
+    const ids = [...new Set(change.songIds)].filter((id) => id === FAN_PICK || active.some((s) => s.id === id));
     if (ids.length > MAX_SETLIST) return { ok: false, error: `A setlist can have up to ${MAX_SETLIST} songs.` };
-    await set('setlist', ids.length ? JSON.stringify(ids) : null);
+    // Saved even when empty: NULL would bring the fan pick back.
+    await set('setlist', JSON.stringify(ids));
   } else if (change.kind === 'setTime') {
     if (change.setTime !== null) {
       try {

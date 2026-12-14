@@ -7,6 +7,8 @@ export const TIME_ZONE = 'America/Los_Angeles';
 export const OPENS_BEFORE_MS = 24 * 60 * 60_000; // voting opens a day before the show time
 export const CLOSES_BEFORE_MS = 30 * 60_000; // and closes 30 minutes before the band goes on
 export const MAX_SONGS = 6;
+// Stands in a setlist for "the song fans vote for". Song IDs start at 1, so 0 is free.
+export const FAN_PICK = 0;
 export const MAX_SUGGESTION = 120;
 export const TURNSTILE_VOTE = 'vote';
 
@@ -95,6 +97,22 @@ export function randomPicks<T>(items: T[], count: number, random = Math.random):
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return pool.slice(0, count);
+}
+
+// Votes for one song at one show.
+export type SongTally = { showId: string; venue: string; startsAt: string; title: string; n: number };
+export type ShowWinner = { showId: string; venue: string; startsAt: string; titles: string[]; votes: number };
+
+// The top song at each show, shows in the order they first appear. Ties all win.
+export function voteWinners(rows: SongTally[]): ShowWinner[] {
+  const byShow = new Map<string, ShowWinner>();
+  for (const r of rows) {
+    const best = byShow.get(r.showId);
+    if (!best || r.n > best.votes)
+      byShow.set(r.showId, { showId: r.showId, venue: r.venue, startsAt: r.startsAt, titles: [r.title], votes: r.n });
+    else if (r.n === best.votes) best.titles.push(r.title);
+  }
+  return [...byShow.values()];
 }
 
 // "Thu, Jan 8, 3:00 PM" in TIME_ZONE.

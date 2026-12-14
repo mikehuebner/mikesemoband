@@ -2,9 +2,37 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { localDay, localToDate, pickShow, randomPicks, suggestionKey, voteState, voteWindow } from './vote.ts';
+import {
+  localDay,
+  localToDate,
+  pickShow,
+  randomPicks,
+  suggestionKey,
+  voteState,
+  voteWindow,
+  voteWinners,
+} from './vote.ts';
 
 const at = (iso: string) => new Date(iso);
+
+test('voteWinners keeps each show’s top song, with ties, in any row order', () => {
+  const row = (showId: string, title: string, n: number) => ({ showId, venue: 'V', startsAt: '2027-01-09', title, n });
+  assert.deepEqual(voteWinners([]), []);
+  const winners = voteWinners([
+    row('a', 'Helena', 2),
+    row('b', 'Dammit', 1),
+    row('a', 'Ocean Avenue', 5),
+    row('b', 'Helena', 4),
+    row('a', 'The Anthem', 5),
+  ]);
+  assert.deepEqual(
+    winners.map((w) => [w.showId, w.titles, w.votes]),
+    [
+      ['a', ['Ocean Avenue', 'The Anthem'], 5],
+      ['b', ['Helena'], 4],
+    ],
+  );
+});
 
 test('localToDate reads Pacific wall-clock time, across daylight saving', () => {
   assert.equal(localToDate('2027-01-09T15:00:00').toISOString(), '2027-01-09T23:00:00.000Z'); // PST

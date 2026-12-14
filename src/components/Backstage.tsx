@@ -7,23 +7,35 @@ import { STATE_LABEL, type VoteState } from '@/lib/vote';
 
 export const PANEL = 'border-2 border-ink bg-card p-4 shadow-[4px_4px_0_var(--ink)]';
 
-export function BackstagePage({ title, back, children }: { title: string; back?: boolean; children: ReactNode }) {
+const TABS = [
+  { tab: 'shows', to: '/backstage', label: 'Shows' },
+  { tab: 'songs', to: '/backstage/songs', label: 'Songs' },
+  { tab: 'fans', to: '/backstage/fans', label: 'Fans' },
+] as const;
+
+// Every backstage page sits under one of the three tabs; a single show counts as Shows.
+export function BackstagePage({ tab, children }: { tab: (typeof TABS)[number]['tab']; children: ReactNode }) {
   return (
     <main className="flex-1 paper">
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <nav className="mb-4 flex gap-4 text-sm underline-offset-4">
-          {back && (
-            <Link to="/backstage" className="underline">
-              ← All shows
-            </Link>
-          )}
-          <Link to="/backstage/songs" className="underline">
-            Song list
-          </Link>
-        </nav>
-        <h1 className="mb-6 font-display text-4xl">
-          <span className="highlight">{title}</span>
+        <h1 className="mb-4 font-display text-4xl">
+          <span className="highlight">Backstage</span>
         </h1>
+        <nav className="mb-8 grid grid-cols-3 border-2 border-ink bg-card p-1">
+          {TABS.map((t) => (
+            <Link
+              key={t.tab}
+              to={t.to}
+              aria-current={t.tab === tab ? 'page' : undefined}
+              className={cn(
+                'py-2 text-center font-display text-xl',
+                t.tab === tab ? 'on-highlighter' : 'hover:bg-muted',
+              )}
+            >
+              {t.label}
+            </Link>
+          ))}
+        </nav>
         {children}
       </div>
     </main>

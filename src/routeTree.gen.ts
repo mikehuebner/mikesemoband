@@ -14,6 +14,7 @@ import { Route as BookRouteImport } from './routes/book'
 import { Route as ApiContactRouteImport } from './routes/api/contact'
 import { Route as BackstageIndexRouteImport } from './routes/backstage/index'
 import { Route as BackstageEventIdRouteImport } from './routes/backstage/$eventId'
+import { Route as BackstageFansRouteImport } from './routes/backstage/fans'
 import { Route as BackstageSongsRouteImport } from './routes/backstage/songs'
 import { Route as VoteIndexRouteImport } from './routes/vote/index'
 import { Route as VoteEventIdRouteImport } from './routes/vote/$eventId'
@@ -43,6 +44,11 @@ const BackstageEventIdRoute = BackstageEventIdRouteImport.update({
   path: '/backstage/$eventId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BackstageFansRoute = BackstageFansRouteImport.update({
+  id: '/backstage/fans',
+  path: '/backstage/fans',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BackstageSongsRoute = BackstageSongsRouteImport.update({
   id: '/backstage/songs',
   path: '/backstage/songs',
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/book': typeof BookRoute
   '/api/contact': typeof ApiContactRoute
   '/backstage/$eventId': typeof BackstageEventIdRoute
+  '/backstage/fans': typeof BackstageFansRoute
   '/backstage/songs': typeof BackstageSongsRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage/': typeof BackstageIndexRoute
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/book': typeof BookRoute
   '/api/contact': typeof ApiContactRoute
   '/backstage/$eventId': typeof BackstageEventIdRoute
+  '/backstage/fans': typeof BackstageFansRoute
   '/backstage/songs': typeof BackstageSongsRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage': typeof BackstageIndexRoute
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/book': typeof BookRoute
   '/api/contact': typeof ApiContactRoute
   '/backstage/$eventId': typeof BackstageEventIdRoute
+  '/backstage/fans': typeof BackstageFansRoute
   '/backstage/songs': typeof BackstageSongsRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage/': typeof BackstageIndexRoute
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/api/contact'
     | '/backstage/$eventId'
+    | '/backstage/fans'
     | '/backstage/songs'
     | '/vote/$eventId'
     | '/backstage/'
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/api/contact'
     | '/backstage/$eventId'
+    | '/backstage/fans'
     | '/backstage/songs'
     | '/vote/$eventId'
     | '/backstage'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/api/contact'
     | '/backstage/$eventId'
+    | '/backstage/fans'
     | '/backstage/songs'
     | '/vote/$eventId'
     | '/backstage/'
@@ -128,6 +140,7 @@ export interface RootRouteChildren {
   BookRoute: typeof BookRoute
   ApiContactRoute: typeof ApiContactRoute
   BackstageEventIdRoute: typeof BackstageEventIdRoute
+  BackstageFansRoute: typeof BackstageFansRoute
   BackstageSongsRoute: typeof BackstageSongsRoute
   VoteEventIdRoute: typeof VoteEventIdRoute
   BackstageIndexRoute: typeof BackstageIndexRoute
@@ -171,6 +184,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BackstageEventIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/backstage/fans': {
+      id: '/backstage/fans'
+      path: '/backstage/fans'
+      fullPath: '/backstage/fans'
+      preLoaderRoute: typeof BackstageFansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/backstage/songs': {
       id: '/backstage/songs'
       path: '/backstage/songs'
@@ -200,6 +220,7 @@ const rootRouteChildren: RootRouteChildren = {
   BookRoute: BookRoute,
   ApiContactRoute: ApiContactRoute,
   BackstageEventIdRoute: BackstageEventIdRoute,
+  BackstageFansRoute: BackstageFansRoute,
   BackstageSongsRoute: BackstageSongsRoute,
   VoteEventIdRoute: VoteEventIdRoute,
   BackstageIndexRoute: BackstageIndexRoute,

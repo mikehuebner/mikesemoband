@@ -1,4 +1,4 @@
-// One show, for the band: pick the songs, set when you go on, close voting, see the results.
+// One show, for the band: the setlist, then the fan vote (ballot, results, numbers, set time).
 // Made for a phone. Nothing refreshes on its own; tap Refresh.
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
@@ -9,8 +9,7 @@ import { BackstagePage, noindex, PANEL, Stat, StateBadge } from '@/components/Ba
 import { ErrorLine } from '@/components/ErrorLine';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { formatWhen, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
+import { FAN_PICK, formatWhen, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
 import type { ShowChange } from '@/server/vote';
 import { backstageShowFn, changeShowFn } from '@/server/vote.functions';
 
@@ -50,23 +49,22 @@ function useChange(eventId: string) {
   return { change, busy, error };
 }
 
-// The explicit bg classes replace the shadcn ones, which would otherwise paint over the yellow.
-const TAB =
-  'rounded-none font-display text-xl text-ink data-active:on-highlighter data-active:bg-highlighter dark:data-active:bg-highlighter data-active:shadow-none';
-
 const IN_SETLIST = 'Already in the setlist';
 
+// One list, top to bottom: what we're playing, then everything about the fan vote.
 function ShowDashboard() {
   const data = Route.useLoaderData();
   const router = useRouter();
   const { show, state } = data;
-  const close = useChange(show.id);
 
   return (
-    <BackstagePage title={show.venue} back>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+    <BackstagePage tab="shows">
+      <h2 className="font-display text-3xl">{show.venue}</h2>
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <span>
+          {formatWhen(localToDate(show.startsAt))} • {show.city}
+        </span>
         <StateBadge state={state} />
-        <span>{formatWhen(localToDate(show.startsAt))}</span>
         <Button size="sm" variant="outline" onClick={() => router.invalidate()}>
           Refresh
         </Button>
@@ -74,52 +72,9 @@ function ShowDashboard() {
           Fan page
         </Link>
       </div>
-      <p className="mb-4">
-        Voting opens <strong>{formatWhen(new Date(data.opensAt))}</strong> and closes{' '}
-        <strong>{formatWhen(new Date(data.closesAt))}</strong>
-        {data.closedByBand && ' (you closed it early)'}.
-      </p>
 
-      {(state === 'open' || data.closedByBand) && state !== 'over' && (
-        <div className="mb-8">
-          <Button
-            size="lg"
-            className="h-14 w-full text-xl"
-            variant={data.closedByBand ? 'outline' : 'default'}
-            disabled={close.busy}
-            onClick={() => close.change({ kind: 'close', closed: !data.closedByBand })}
-          >
-            {data.closedByBand ? 'Reopen voting' : 'Close voting now'}
-          </Button>
-          <ErrorLine text={close.error} alert />
-        </div>
-      )}
-
-      {/* Songs is what matters on the night and after it; the numbers can wait on their own tab.
-          Both panels stay mounted, so switching tabs doesn't throw away unsaved ballot picks. */}
-      <Tabs defaultValue="songs" className="gap-6">
-        <TabsList className="h-12! w-full rounded-none border-2 border-ink bg-card p-1">
-          <TabsTrigger value="songs" className={TAB}>
-            Songs
-          </TabsTrigger>
-          <TabsTrigger value="stats" className={TAB}>
-            Stats
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="songs" keepMounted className="text-base">
-          <SongsTab data={data} />
-        </TabsContent>
-        <TabsContent value="stats" keepMounted className="text-base">
-          <StatsTab data={data} />
-        </TabsContent>
-      </Tabs>
-    </BackstagePage>
-  );
-}
-
-function SongsTab({ data }: { data: Data }) {
-  return (
-    <>
+      <Setlist data={data} />
+      <VoteWindow data={data} />
       {/* Once anyone votes, the ballot can't change, so the results take its place. */}
       {data.stats.votes ? (
         <section className="mb-8">
@@ -130,13 +85,42 @@ function SongsTab({ data }: { data: Data }) {
       ) : (
         <SongPicker key={data.results.map((s) => s.id).join()} data={data} />
       )}
-      <Setlist data={data} />
+      <FanNumbers data={data} />
       <SetTime data={data} />
-    </>
+    </BackstagePage>
   );
 }
 
-function StatsTab({ data }: { data: Data }) {
+function VoteWindow({ data }: { data: Data }) {
+  const { change, busy, error } = useChange(data.show.id);
+  const { state, closedByBand } = data;
+  return (
+    <section className="mb-8">
+      <h2 className="mb-1 font-display text-2xl">Fan vote</h2>
+      <p className="mb-3">
+        Opens <strong>{formatWhen(new Date(data.opensAt))}</strong>, closes{' '}
+        <strong>{formatWhen(new Date(data.closesAt))}</strong>
+        {closedByBand && ' (you closed it early)'}.
+      </p>
+      {(state === 'open' || closedByBand) && state !== 'over' && (
+        <>
+          <Button
+            size="lg"
+            className="h-14 w-full text-xl"
+            variant={closedByBand ? 'outline' : 'default'}
+            disabled={busy}
+            onClick={() => change({ kind: 'close', closed: !closedByBand })}
+          >
+            {closedByBand ? 'Reopen voting' : 'Close voting now'}
+          </Button>
+          <ErrorLine text={error} alert />
+        </>
+      )}
+    </section>
+  );
+}
+
+function FanNumbers({ data }: { data: Data }) {
   const { stats } = data;
   return (
     <>
@@ -164,7 +148,7 @@ function StatsTab({ data }: { data: Data }) {
       )}
 
       <section className="mb-8">
-        <h2 className="mb-3 font-display text-2xl">Suggestions</h2>
+        <h2 className="mb-3 font-display text-2xl">Asked for tonight</h2>
         {data.suggestions.length ? (
           <ul className={cn(PANEL, 'grid gap-1')}>
             {data.suggestions.map((s) => (
@@ -229,7 +213,7 @@ function SongPicker({ data }: { data: Data }) {
   return (
     <section className="mb-8">
       <div className="mb-1 flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-2xl">Tonight’s ballot</h2>
+        <h2 className="font-display text-2xl">Ballot</h2>
         <span className="font-display text-lg">
           {chosen.length} of {MAX_SONGS}
         </span>
@@ -314,30 +298,49 @@ function SongPicker({ data }: { data: Data }) {
   );
 }
 
-// What the band is playing anyway. Random picks skip these; a song can still go on the ballot
-// by hand, so fans get a say in it. Each change saves right away, even during voting.
+// What the vote has done for the fan-pick row so far.
+function fanPickNote({ results, state }: Data) {
+  const top = Math.max(0, ...results.map((s) => s.votes));
+  if (!top) return state === 'early' ? 'Fans vote on the night' : 'No votes yet';
+  const leaders = results
+    .filter((s) => s.votes === top)
+    .map((s) => s.title)
+    .join(' / ');
+  return state === 'open' ? `Leading: ${leaders}` : `Won: ${leaders}`;
+}
+
+// What the band plays, in order. The fan-pick row is where the vote winner goes; take it out
+// on a night with no room for it. Random ballot picks skip setlist songs, but a song can still
+// go on the ballot by hand. Each change saves right away, even during voting.
 function Setlist({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const ids = data.setlist.map((s) => s.id);
   const onBallot = new Set(data.results.map((s) => s.id));
   const options = data.songs.filter((s) => !ids.includes(s.id));
+  const hasFanPick = ids.includes(FAN_PICK);
   const save = (songIds: number[]) => change({ kind: 'setlist', songIds });
 
   return (
     <section className="mb-8">
-      <h2 className="mb-1 font-display text-2xl">Tonight’s setlist</h2>
-      <p className="mb-3 text-sm">Songs you’re playing anyway. Pick at random won’t choose these for the ballot.</p>
+      <h2 className="mb-3 font-display text-2xl">Tonight’s setlist</h2>
       {data.setlist.length > 0 && (
         <ol className={cn(PANEL, 'mb-3 grid gap-1 p-2')}>
           {data.setlist.map((s, i) => (
-            <li key={s.id} className="flex items-center gap-3 pl-2">
+            <li key={s.id} className={cn('flex items-center gap-3 pl-2', s.id === FAN_PICK && 'on-highlighter')}>
               <span className="w-5 shrink-0 text-right font-display">{i + 1}</span>
-              <span className="flex-1">{s.title}</span>
+              {s.id === FAN_PICK ? (
+                <span className="flex-1">
+                  <span className="font-display text-lg">Fan pick</span>
+                  <span className="block text-sm">{fanPickNote(data)}</span>
+                </span>
+              ) : (
+                <span className="flex-1">{s.title}</span>
+              )}
               <Button
                 size="icon-lg"
                 variant="ghost"
                 disabled={busy}
-                aria-label={`Take ${s.title} out of the setlist`}
+                aria-label={s.id === FAN_PICK ? 'Remove the fan pick' : `Take ${s.title} out of the setlist`}
                 onClick={() => save(ids.filter((x) => x !== s.id))}
               >
                 <X />
@@ -349,14 +352,15 @@ function Setlist({ data }: { data: Data }) {
       {/* A native picker: on a phone it opens the system list, which is easy to scroll and tap. */}
       <select
         value=""
-        disabled={busy || !options.length}
+        disabled={busy || (!options.length && hasFanPick)}
         onChange={(e) => save([...ids, Number(e.target.value)])}
         aria-label="Add a song to the setlist"
         className="h-12 w-full border-2 border-ink bg-card px-3 text-lg disabled:opacity-60"
       >
         <option value="" disabled>
-          {options.length ? '+ Add a song' : 'Every song is in the setlist'}
+          {options.length || !hasFanPick ? '+ Add a song' : 'Every song is in the setlist'}
         </option>
+        {!hasFanPick && <option value={FAN_PICK}>★ Fan pick (whatever wins the vote)</option>}
         {options.map((s) => (
           <option key={s.id} value={s.id}>
             {onBallot.has(s.id) ? `${s.title} (on the ballot)` : s.title}

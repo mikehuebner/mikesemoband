@@ -1,4 +1,4 @@
-// The band's song list: what can go on a ballot. Turning a song off keeps its old votes.
+// Backstage → Songs: what can go on a ballot or a setlist. Turning a song off keeps its old votes.
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { useState } from 'react';
@@ -33,7 +33,7 @@ function Songs() {
   };
 
   return (
-    <BackstagePage title="Song list" back>
+    <BackstagePage tab="songs">
       <form
         className="mb-6 flex gap-2"
         onSubmit={(e) => {

@@ -1,4 +1,4 @@
-// Backstage: every show with its vote counts, and the most-suggested songs overall.
+// Backstage → Shows: every show with its vote counts.
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { cn } from 'cn';
 
@@ -15,29 +15,11 @@ export const Route = createFileRoute('/backstage/')({
 type Row = Awaited<ReturnType<typeof backstageShowsFn>>['upcoming'][number];
 
 function Shows() {
-  const { upcoming, past, requested } = Route.useLoaderData();
+  const { upcoming, past } = Route.useLoaderData();
   return (
-    <BackstagePage title="Backstage">
+    <BackstagePage tab="shows">
       <h2 className="mb-3 font-display text-2xl">Coming up</h2>
       {upcoming.length ? <ShowList rows={upcoming} /> : <p className="mb-8">No upcoming shows on Bandsintown.</p>}
-
-      <h2 className="mt-10 mb-3 font-display text-2xl">Most suggested, all shows</h2>
-      {requested.length ? (
-        <ol className={cn(PANEL, 'grid gap-1')}>
-          {requested.map((r, i) => (
-            <li key={r.text} className="flex justify-between gap-4">
-              <span>
-                {i + 1}. {r.text}
-              </span>
-              <span className="text-muted-foreground">
-                {r.n}× {r.shows > 1 && `at ${r.shows} shows`}
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p>No suggestions yet.</p>
-      )}
 
       {past.length > 0 && (
         <>

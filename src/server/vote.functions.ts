@@ -16,6 +16,7 @@ import {
   demoShow,
   demoTime,
   fanPage,
+  fanStats,
   pickShowId,
   requireBand,
   setSongActive,
@@ -155,6 +156,11 @@ export const demoFn = createServerFn({ method: 'POST' })
 export const backstageShowsFn = createServerFn({ method: 'GET' }).handler(async () => {
   await band();
   return backstageShows(now());
+});
+
+export const fanStatsFn = createServerFn({ method: 'GET' }).handler(async () => {
+  await band();
+  return fanStats();
 });
 
 export const backstageShowFn = createServerFn({ method: 'GET' })
