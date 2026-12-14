@@ -15,7 +15,10 @@ import { Route as ApiContactRouteImport } from './routes/api/contact'
 import { Route as BackstageIndexRouteImport } from './routes/backstage/index'
 import { Route as BackstageEventIdRouteImport } from './routes/backstage/$eventId'
 import { Route as BackstageFansRouteImport } from './routes/backstage/fans'
+import { Route as BackstageMembersRouteImport } from './routes/backstage/members'
+import { Route as BackstagePhotosRouteImport } from './routes/backstage/photos'
 import { Route as BackstageSongsRouteImport } from './routes/backstage/songs'
+import { Route as ImgIdRouteImport } from './routes/img/$id'
 import { Route as VoteIndexRouteImport } from './routes/vote/index'
 import { Route as VoteEventIdRouteImport } from './routes/vote/$eventId'
 
@@ -49,9 +52,24 @@ const BackstageFansRoute = BackstageFansRouteImport.update({
   path: '/backstage/fans',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BackstageMembersRoute = BackstageMembersRouteImport.update({
+  id: '/backstage/members',
+  path: '/backstage/members',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BackstagePhotosRoute = BackstagePhotosRouteImport.update({
+  id: '/backstage/photos',
+  path: '/backstage/photos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BackstageSongsRoute = BackstageSongsRouteImport.update({
   id: '/backstage/songs',
   path: '/backstage/songs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImgIdRoute = ImgIdRouteImport.update({
+  id: '/img/$id',
+  path: '/img/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VoteIndexRoute = VoteIndexRouteImport.update({
@@ -71,7 +89,10 @@ export interface FileRoutesByFullPath {
   '/api/contact': typeof ApiContactRoute
   '/backstage/$eventId': typeof BackstageEventIdRoute
   '/backstage/fans': typeof BackstageFansRoute
+  '/backstage/members': typeof BackstageMembersRoute
+  '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage/': typeof BackstageIndexRoute
   '/vote/': typeof VoteIndexRoute
@@ -82,7 +103,10 @@ export interface FileRoutesByTo {
   '/api/contact': typeof ApiContactRoute
   '/backstage/$eventId': typeof BackstageEventIdRoute
   '/backstage/fans': typeof BackstageFansRoute
+  '/backstage/members': typeof BackstageMembersRoute
+  '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage': typeof BackstageIndexRoute
   '/vote': typeof VoteIndexRoute
@@ -94,7 +118,10 @@ export interface FileRoutesById {
   '/api/contact': typeof ApiContactRoute
   '/backstage/$eventId': typeof BackstageEventIdRoute
   '/backstage/fans': typeof BackstageFansRoute
+  '/backstage/members': typeof BackstageMembersRoute
+  '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage/': typeof BackstageIndexRoute
   '/vote/': typeof VoteIndexRoute
@@ -107,7 +134,10 @@ export interface FileRouteTypes {
     | '/api/contact'
     | '/backstage/$eventId'
     | '/backstage/fans'
+    | '/backstage/members'
+    | '/backstage/photos'
     | '/backstage/songs'
+    | '/img/$id'
     | '/vote/$eventId'
     | '/backstage/'
     | '/vote/'
@@ -118,7 +148,10 @@ export interface FileRouteTypes {
     | '/api/contact'
     | '/backstage/$eventId'
     | '/backstage/fans'
+    | '/backstage/members'
+    | '/backstage/photos'
     | '/backstage/songs'
+    | '/img/$id'
     | '/vote/$eventId'
     | '/backstage'
     | '/vote'
@@ -129,7 +162,10 @@ export interface FileRouteTypes {
     | '/api/contact'
     | '/backstage/$eventId'
     | '/backstage/fans'
+    | '/backstage/members'
+    | '/backstage/photos'
     | '/backstage/songs'
+    | '/img/$id'
     | '/vote/$eventId'
     | '/backstage/'
     | '/vote/'
@@ -141,7 +177,10 @@ export interface RootRouteChildren {
   ApiContactRoute: typeof ApiContactRoute
   BackstageEventIdRoute: typeof BackstageEventIdRoute
   BackstageFansRoute: typeof BackstageFansRoute
+  BackstageMembersRoute: typeof BackstageMembersRoute
+  BackstagePhotosRoute: typeof BackstagePhotosRoute
   BackstageSongsRoute: typeof BackstageSongsRoute
+  ImgIdRoute: typeof ImgIdRoute
   VoteEventIdRoute: typeof VoteEventIdRoute
   BackstageIndexRoute: typeof BackstageIndexRoute
   VoteIndexRoute: typeof VoteIndexRoute
@@ -191,11 +230,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BackstageFansRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/backstage/members': {
+      id: '/backstage/members'
+      path: '/backstage/members'
+      fullPath: '/backstage/members'
+      preLoaderRoute: typeof BackstageMembersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/backstage/photos': {
+      id: '/backstage/photos'
+      path: '/backstage/photos'
+      fullPath: '/backstage/photos'
+      preLoaderRoute: typeof BackstagePhotosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/backstage/songs': {
       id: '/backstage/songs'
       path: '/backstage/songs'
       fullPath: '/backstage/songs'
       preLoaderRoute: typeof BackstageSongsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/img/$id': {
+      id: '/img/$id'
+      path: '/img/$id'
+      fullPath: '/img/$id'
+      preLoaderRoute: typeof ImgIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/vote/': {
@@ -221,7 +281,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiContactRoute: ApiContactRoute,
   BackstageEventIdRoute: BackstageEventIdRoute,
   BackstageFansRoute: BackstageFansRoute,
+  BackstageMembersRoute: BackstageMembersRoute,
+  BackstagePhotosRoute: BackstagePhotosRoute,
   BackstageSongsRoute: BackstageSongsRoute,
+  ImgIdRoute: ImgIdRoute,
   VoteEventIdRoute: VoteEventIdRoute,
   BackstageIndexRoute: BackstageIndexRoute,
   VoteIndexRoute: VoteIndexRoute,

@@ -13,11 +13,12 @@ import { RansomText, SectionHeading } from '@/components/SectionHeading';
 import { buttonVariants } from '@/components/ui/button';
 import { pageHead } from '@/lib/head';
 import { coveredBands, site } from '@/lib/site';
+import { homeMediaFn } from '@/server/photos.functions';
 
 // The bands in a new order on every visit, and on 1 in 4 visits the Rock Lobster wink.
 // Picked in the loader so the server and browser agree.
 export const Route = createFileRoute('/')({
-  loader: () => ({ bands: shuffle(coveredBands), lobster: Math.random() < 0.25 }),
+  loader: async () => ({ bands: shuffle(coveredBands), lobster: Math.random() < 0.25, ...(await homeMediaFn()) }),
   head: () => pageHead({ path: '/', title: site.name, description: site.description }),
   component: Home,
 });
@@ -40,7 +41,7 @@ function Section({ id, className, children }: { id: string; className?: string; 
 }
 
 function Home() {
-  const { bands, lobster } = Route.useLoaderData();
+  const { bands, lobster, photos, members } = Route.useLoaderData();
   return (
     <main className="overflow-x-clip">
       <section className="relative border-b-2 border-ink paper">
@@ -67,7 +68,7 @@ function Home() {
           </div>
 
           <div className="relative mx-auto w-full max-w-sm">
-            <PhotoStack />
+            <PhotoStack photos={photos} />
             <div
               aria-hidden
               className="absolute -top-8 -left-8 flex size-32 -rotate-12 items-center justify-center bg-highlighter text-center font-display text-base leading-tight text-print-ink sm:-left-12"
@@ -153,7 +154,7 @@ function Home() {
 
       <Section id="band">
         <SectionHeading className="mb-10">Meet the band</SectionHeading>
-        <MemberCarousel />
+        <MemberCarousel members={members} />
       </Section>
 
       <section className="bg-inverse text-inverse-foreground">

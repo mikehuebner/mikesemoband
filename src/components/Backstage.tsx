@@ -1,9 +1,11 @@
 // Shared bits for the /backstage pages (band only, behind Cloudflare Access).
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
-import type { ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
+import { Input } from '@/components/ui/input';
 import { STATE_LABEL, type VoteState } from '@/lib/vote';
+import type { Result } from '@/server/photos';
 
 export const PANEL = 'border-2 border-ink bg-card p-4 shadow-[4px_4px_0_var(--ink)]';
 
@@ -11,9 +13,11 @@ const TABS = [
   { tab: 'shows', to: '/backstage', label: 'Shows' },
   { tab: 'songs', to: '/backstage/songs', label: 'Songs' },
   { tab: 'fans', to: '/backstage/fans', label: 'Fans' },
+  { tab: 'photos', to: '/backstage/photos', label: 'Photos' },
+  { tab: 'members', to: '/backstage/members', label: 'Members' },
 ] as const;
 
-// Every backstage page sits under one of the three tabs; a single show counts as Shows.
+// Every backstage page sits under one of the tabs; a single show counts as Shows.
 export function BackstagePage({ tab, children }: { tab: (typeof TABS)[number]['tab']; children: ReactNode }) {
   return (
     <main className="flex-1 paper">
@@ -21,14 +25,14 @@ export function BackstagePage({ tab, children }: { tab: (typeof TABS)[number]['t
         <h1 className="mb-4 font-display text-4xl">
           <span className="highlight">Backstage</span>
         </h1>
-        <nav className="mb-8 grid grid-cols-3 border-2 border-ink bg-card p-1">
+        <nav className="mb-8 grid grid-cols-5 border-2 border-ink bg-card p-1">
           {TABS.map((t) => (
             <Link
               key={t.tab}
               to={t.to}
               aria-current={t.tab === tab ? 'page' : undefined}
               className={cn(
-                'py-2 text-center font-display text-xl',
+                'py-2 text-center font-display text-sm sm:text-xl',
                 t.tab === tab ? 'on-highlighter' : 'hover:bg-muted',
               )}
             >
@@ -107,3 +111,36 @@ export function SwitchRow({
 }
 
 export const noindex = { meta: [{ title: 'Backstage' }, { name: 'robots', content: 'noindex' }] };
+
+// Sends one change, then reloads the page data, even after an error, since part of a
+// multi-photo upload may have gone in. Stays busy until the new data is in, so a quick second
+// tap can't act on what was there before.
+export function useSave() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (call: () => Promise<Result>) => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await call().catch((): Result => ({ ok: false, error: "Couldn't save. Try again." }));
+      await router.invalidate();
+      if (!res.ok) setError(res.error);
+      return res.ok;
+    } finally {
+      // A failed reload (wifi gone) mustn't leave every button stuck disabled.
+      setBusy(false);
+    }
+  };
+  return { busy, error, save };
+}
+
+// A labelled text box, big enough to type in on a phone without it zooming in.
+export function Field({ label, className, ...props }: { label: string } & ComponentProps<typeof Input>) {
+  return (
+    <label className={cn('grid gap-1 text-sm', className)}>
+      {label}
+      <Input className="h-10 border-2 border-ink bg-card text-base md:text-base" {...props} />
+    </label>
+  );
+}

@@ -10,15 +10,22 @@ import { flushSync } from 'react-dom';
 import { Polaroid, tilts } from '@/components/Scrapbook';
 import { Button } from '@/components/ui/button';
 import { reducedMotion } from '@/lib/motion';
-import { heroPhotos } from '@/lib/site';
+import type { Photo } from '@/server/photos';
 
 const HOLD_MS = 5000;
 // Where the top photo lands when tossed. `transform` stacks on top of the card's
 // Tailwind tilt (the `rotate` property), so the tilt survives the toss.
 const TOSSED = 'translate(70%, -6%) rotate(14deg)';
+const SIZES = '(min-width: 640px) 384px, 90vw';
+// Cards stacked in one spot all count as on screen, so lazy loading can't hold any back.
+// Only the top few load; the rest load as they come up.
+const LOADED = 3;
 
-export function PhotoStack() {
-  const count = heroPhotos.length;
+// Alt text falls back to the caption, so a photo nobody described still says something.
+const label = (photo: Photo) => photo.alt || photo.caption || 'The band playing live';
+
+export function PhotoStack({ photos }: { photos: Photo[] }) {
+  const count = photos.length;
   const [top, setTop] = useState(0);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState({ hover: false, focus: false });
@@ -67,9 +74,19 @@ export function PhotoStack() {
     return () => clearTimeout(id);
   });
 
+  if (count === 0) return <Polaroid label="Live band photo" caption="photos coming soon" className="rotate-3" />;
   if (count === 1) {
-    const [photo] = heroPhotos;
-    return <Polaroid label={photo.alt} caption={photo.caption} src={photo.src} className="rotate-3" />;
+    const [photo] = photos;
+    return (
+      <Polaroid
+        label={label(photo)}
+        caption={photo.caption}
+        photo={photo.id}
+        sizes={SIZES}
+        eager
+        className="rotate-3"
+      />
+    );
   }
 
   return (
@@ -87,7 +104,7 @@ export function PhotoStack() {
           if (!e.currentTarget.contains(e.relatedTarget)) setHeld((h) => ({ ...h, focus: false }));
         }}
       >
-        {heroPhotos.map((photo, i) => {
+        {photos.map((photo, i) => {
           const depth = (i - top + count) % count;
           return (
             <li
@@ -103,7 +120,14 @@ export function PhotoStack() {
               className={cn('relative', tilts[(i + 4) % tilts.length])}
               style={{ gridArea: '1 / 1', zIndex: count - depth }}
             >
-              <Polaroid label={photo.alt} caption={photo.caption} src={photo.src} />
+              <Polaroid
+                label={label(photo)}
+                caption={photo.caption}
+                photo={photo.id}
+                sizes={SIZES}
+                deferred={depth >= LOADED}
+                eager
+              />
               {/* Laid over the photo rather than wrapping it, so the caption still reads as a caption. */}
               <button
                 type="button"

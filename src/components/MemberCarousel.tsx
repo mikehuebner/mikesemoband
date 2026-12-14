@@ -9,9 +9,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Polaroid, tilts } from '@/components/Scrapbook';
 import { Button } from '@/components/ui/button';
 import { reducedMotion } from '@/lib/motion';
-import { members } from '@/lib/site';
+import type { Member } from '@/server/photos';
 
-export function MemberCarousel() {
+export function MemberCarousel({ members }: { members: Member[] }) {
   const track = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
 
@@ -36,8 +36,8 @@ export function MemberCarousel() {
   // Moves by one card; snapping lines it up exactly.
   const step = (dir: 1 | -1) => {
     const el = track.current;
-    const card = el?.firstElementChild as HTMLElement | null;
-    if (!el || !card) return;
+    const card = el?.firstElementChild;
+    if (!el || !(card instanceof HTMLElement)) return;
     el.scrollBy({
       left: dir * card.offsetWidth,
       behavior: reducedMotion() ? 'auto' : 'smooth',
@@ -52,10 +52,12 @@ export function MemberCarousel() {
         className="mx-[calc(50%_-_50vw)] flex snap-x snap-mandatory scroll-px-(--bleed) [scrollbar-width:none] gap-5 overflow-x-auto px-(--bleed) py-4 outline-none [--bleed:calc(max(0px,(100vw_-_72rem)/2)_+_1rem)] focus-visible:ring-3 focus-visible:ring-ring/50 md:snap-proximity [&::-webkit-scrollbar]:hidden"
       >
         {members.map((member, i) => (
-          <li key={member.name} className="shrink-0 basis-[78%] snap-start sm:basis-64 lg:basis-72">
+          <li key={member.id} className="shrink-0 basis-[78%] snap-start sm:basis-64 lg:basis-72">
             <Polaroid
-              label="Photo"
-              caption={`${member.name} • ${member.role.toLowerCase()}`}
+              label={member.photo ? [member.name, member.role.toLowerCase()].filter(Boolean).join(', ') : 'Photo'}
+              photo={member.photo ?? undefined}
+              sizes="(min-width: 1024px) 288px, (min-width: 640px) 256px, 78vw"
+              caption={[member.name, member.role.toLowerCase()].filter(Boolean).join(' • ')}
               className={tilts[i % tilts.length]}
             />
           </li>

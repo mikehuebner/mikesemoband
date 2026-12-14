@@ -1,9 +1,10 @@
 // The server functions the /vote and /backstage pages call. The work is in src/server/vote.ts;
 // this file handles cookies, same-origin checks, Turnstile and input shapes.
 import { createServerFn } from '@tanstack/react-start';
-import { getCookie, getRequest, getRequestHeader, setCookie } from '@tanstack/react-start/server';
+import { getCookie, getRequest, setCookie } from '@tanstack/react-start/server';
 
 import { TURNSTILE_VOTE } from '@/lib/vote';
+import { band, sameOrigin } from '@/server/guard';
 import { verifyTurnstile } from '@/server/turnstile';
 import {
   addSong,
@@ -17,8 +18,8 @@ import {
   demoTime,
   fanPage,
   fanStats,
+  openVote,
   pickShowId,
-  requireBand,
   setSongActive,
   suggest,
   type ShowChange,
@@ -43,20 +44,6 @@ function now() {
   return Number.isNaN(at.getTime()) ? new Date() : at;
 }
 
-// Refuse writes posted from other sites' pages.
-function sameOrigin() {
-  const request = getRequest();
-  const origin = request.headers.get('Origin');
-  const site = request.headers.get('Sec-Fetch-Site');
-  if ((origin !== null && origin !== new URL(request.url).origin) || (site !== null && site !== 'same-origin'))
-    throw new Error('Cross-origin requests are not allowed.');
-}
-
-// Access adds the header only on paths it protects (/backstage). Backstage's own data calls go
-// to /_serverFn, which fans use too, so there the same signed token comes from Access's
-// domain-wide cookie. requireBand verifies it either way.
-const band = () => requireBand(getRequestHeader('Cf-Access-Jwt-Assertion') ?? getCookie('CF_Authorization'));
-
 const text = (v: unknown, max: number) => {
   if (typeof v !== 'string' || v.length > max) throw new Error('Malformed request.');
   return v;
@@ -74,6 +61,8 @@ const obj = (d: unknown) => {
 // ---- Fans ----
 
 export const pickShowFn = createServerFn({ method: 'GET' }).handler(() => pickShowId(now()));
+
+export const openVoteFn = createServerFn({ method: 'GET' }).handler(() => openVote(now()));
 
 export const fanPageFn = createServerFn({ method: 'GET' })
   .validator((d: unknown) => {

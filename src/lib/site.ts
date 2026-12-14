@@ -56,23 +56,3 @@ export const coveredBands = [
   'Thursday',
   'Story Of The Year',
 ];
-
-// The pile of polaroids at the top of the home page, top photo first. Photos go
-// in public/photos/; `alt` says what's in the picture for people who can't see it.
-// An entry without `src` shows a grey placeholder.
-type Photo = { src?: string; alt: string; caption: string };
-export const heroPhotos: Photo[] = [
-  { alt: 'The band on stage', caption: 'us, being loud' },
-  { alt: 'The crowd singing along', caption: 'the crowd did the singing' },
-  { alt: 'Close-up of the drummer', caption: 'one more song!!' },
-  { alt: 'The band after a show', caption: 'sweaty & happy' },
-];
-
-export const members = [
-  { name: 'Kit Paul', role: 'Vocals' },
-  { name: 'Jess Hope', role: 'Vocals' },
-  { name: 'Daniel Mould', role: 'Guitar' },
-  { name: 'David Glass', role: 'Guitar' },
-  { name: 'Bret Neuman', role: 'Bass' },
-  { name: 'Mike Huebner', role: 'Drums' },
-];

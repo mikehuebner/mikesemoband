@@ -24,6 +24,10 @@ export default defineConfig({
       // The band's inbox, and the Linear intake address (anyone with it can file issues).
       CONTACT_TO: bindings.secret(),
       LINEAR_INTAKE: bindings.secret(),
+      // Band and member photos (src/server/photos.ts). Images are resized on the way out by
+      // Cloudflare Images: free up to 5,000 different sizes a month, never billed on the Free plan.
+      PHOTOS: bindings.r2({ name: 'mikesemoband-photos' }),
+      IMAGES: bindings.images(),
       // Show-night vote (src/server/vote.ts): the band's shows come from Bandsintown.
       BANDSINTOWN_API_KEY: bindings.secret(),
       // /backstage sits behind Cloudflare Access. Team domain (e.g. "band.cloudflareaccess.com")

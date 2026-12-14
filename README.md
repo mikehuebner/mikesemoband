@@ -38,6 +38,18 @@ Before the first deploy:
 3. Onboard the sender domain in `CONTACT_FROM` (`cloudflare.config.ts`) to Cloudflare Email Service.
 4. Set these secrets: `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `CONTACT_TO` (the band's inbox) and `LINEAR_INTAKE` (the team's Linear intake email address).
 
+## Photos and members
+
+The pile of photos at the top of the home page and the member list are edited at `/backstage/photos` and `/backstage/members` (band only). Changes show on the next page load; there's no build or deploy. Photos are shrunk to a JPEG on the phone before upload, stored in R2 under a random ID, and resized by Cloudflare Images at `/img/<id>?w=400|800|1200`. The free Images plan covers 5,000 sizes a month and never bills; past that, the original is sent instead. Removed photos wait in the trash for 30 days.
+
+Before the first deploy:
+
+1. Create the R2 bucket `mikesemoband-photos`.
+2. Apply `migrations/0003_photos.sql` with the same `cf d1 migrations apply` command as above, before this code reaches `main`. Deploys don't run migrations, and until then the home page shows no photos or members. The migration adds the current members, so they show straight away.
+3. Protect `/backstage` with a Cloudflare Access application, and set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Without them, Backstage stays locked.
+
+To try it locally, run `pnpm exec cf d1 migrations apply <database-id> --local`. Backstage is open in `pnpm dev`, and local R2 and Images work without an account.
+
 ## Deploys
 
 Every push to `main` runs lint, typecheck and tests, then deploys to new.mikesemoband.com (`.github/workflows/deploy.yml`). You can also redeploy by hand from the Actions tab. Worker secrets are set once and survive deploys.

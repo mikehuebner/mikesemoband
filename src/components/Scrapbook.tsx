@@ -2,6 +2,7 @@
 import { cn } from 'cn';
 
 import { Placeholder } from '@/components/Placeholder';
+import { photoSrc, photoSrcSet } from '@/lib/photos';
 
 export const tilts = ['-rotate-2', 'rotate-1', '-rotate-1', 'rotate-2', 'rotate-3', '-rotate-3'];
 
@@ -47,22 +48,41 @@ export function Doodle({ kind, className }: { kind: keyof typeof doodles; classN
 export function Polaroid({
   label,
   caption,
-  src,
+  photo,
+  sizes,
+  deferred,
+  eager,
   className,
 }: {
-  /** The photo's alt text, or the placeholder's label when there's no `src`. */
+  /** The photo's alt text, or the placeholder's label when there's no `photo`. */
   label: string;
   caption: string;
-  src?: string;
+  /** A photo id from the PHOTOS bucket (src/server/photos.ts). */
+  photo?: string;
+  /** How wide the polaroid is on screen, so the browser picks the right size. */
+  sizes?: string;
+  /** Hidden under other cards: a blank square now, the photo once it's near the top. */
+  deferred?: boolean;
+  /** On screen when the page opens, so the browser shouldn't wait to fetch it. */
+  eager?: boolean;
   className?: string;
 }) {
   return (
     <figure className={cn('border-2 border-ink bg-card p-3 pb-2 shadow-[5px_5px_0_var(--ink)]', className)}>
-      {src ? (
-        <img src={src} alt={label} className="aspect-square w-full bg-muted object-cover" />
-      ) : (
-        <Placeholder label={label} className="aspect-square rounded-none" />
+      {photo && deferred && <div className="aspect-square bg-muted" />}
+      {photo && !deferred && (
+        <img
+          src={photoSrc(photo)}
+          srcSet={photoSrcSet(photo)}
+          sizes={sizes}
+          width={800}
+          height={800}
+          alt={label}
+          loading={eager ? 'eager' : 'lazy'}
+          className="aspect-square w-full bg-muted object-cover"
+        />
       )}
+      {!photo && <Placeholder label={label} className="aspect-square rounded-none" />}
       <figcaption className="mt-2 text-center font-display text-lg">{caption}</figcaption>
     </figure>
   );
