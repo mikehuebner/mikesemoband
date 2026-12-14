@@ -48,21 +48,22 @@ test('localDay is the Pacific date, not the UTC one', () => {
 // The real first show: Sunset Tavern, 3pm.
 const show = { startsAt: '2027-01-09T15:00:00' };
 
-test('window: opens 24 h before the show, closes 30 min before the set', () => {
+test('window: opens 24 h before the show, closes an hour in, or 30 min before a saved set time', () => {
   const { opensAt, closesAt } = voteWindow(show);
   assert.equal(opensAt.toISOString(), '2027-01-08T23:00:00.000Z'); // Jan 8, 3pm
-  assert.equal(closesAt.toISOString(), '2027-01-09T22:30:00.000Z'); // Jan 9, 2:30pm
-  // A later set time moves only the cutoff.
-  const late = voteWindow({ ...show, setTime: '2027-01-09T16:15' });
+  assert.equal(closesAt.toISOString(), '2027-01-10T00:00:00.000Z'); // Jan 9, 4pm
+  // A set time moves only the cutoff, earlier or later than the default.
+  const late = voteWindow({ ...show, setTime: '2027-01-09T17:15' });
   assert.equal(late.opensAt.toISOString(), opensAt.toISOString());
-  assert.equal(late.closesAt.toISOString(), '2027-01-09T23:45:00.000Z');
+  assert.equal(late.closesAt.toISOString(), '2027-01-10T00:45:00.000Z'); // 4:45pm
+  assert.equal(voteWindow({ ...show, setTime: '2027-01-09T15:30' }).closesAt.toISOString(), '2027-01-09T23:00:00.000Z'); // 3pm
 });
 
 test('voteState walks early → open → closed → over', () => {
   assert.equal(voteState(show, at('2027-01-08T22:59:59Z')), 'early');
   assert.equal(voteState(show, at('2027-01-08T23:00:00Z')), 'open');
-  assert.equal(voteState(show, at('2027-01-09T22:29:59Z')), 'open');
-  assert.equal(voteState(show, at('2027-01-09T22:30:00Z')), 'closed');
+  assert.equal(voteState(show, at('2027-01-09T23:59:59Z')), 'open');
+  assert.equal(voteState(show, at('2027-01-10T00:00:00Z')), 'closed');
   assert.equal(voteState(show, at('2027-01-10T07:59:59Z')), 'closed'); // 11:59pm Pacific
   assert.equal(voteState(show, at('2027-01-10T08:00:00Z')), 'over'); // midnight Pacific
 });

@@ -1,9 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
-import { reducedMotion } from '@/lib/motion';
-
-// Quick, settling with a small visible bounce (damping ratio ~0.7).
-const SPRING = { stiffness: 520, damping: 32 };
+import { reducedMotion, SPRING } from '@/lib/motion';
 
 // Springs to its content's new height when `change` changes (a new step, the
 // thank-you note), so whatever sits below rides along instead of jumping. The rest

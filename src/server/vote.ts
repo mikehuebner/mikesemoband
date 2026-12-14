@@ -156,10 +156,29 @@ async function ballot(show: Show, state: VoteState) {
 
 // ---- Fans --------------------------------------------------------------------------------
 
-// /vote: today's show, else the next one.
+// /vote: the show whose vote is open, else today's show, else the next one. Open first, so the
+// menu's Vote link lands on the same show the sticker points at, even if an earlier show
+// closed its vote early.
 export async function pickShowId(now: Date) {
   const today = localDay(now);
-  return (await listShows()).find((s) => s.startsAt.slice(0, 10) >= today)?.id ?? null;
+  const upcoming = (await listShows()).filter((s) => s.startsAt.slice(0, 10) >= today);
+  return (upcoming.find((s) => voteState(s, now) === 'open') ?? upcoming[0])?.id ?? null;
+}
+
+// The show fans can vote for right now, if any, so the site only points at the vote while
+// there's something to do there. Skips the Bandsintown sync: this runs on every page, and the
+// QR code and backstage visits keep the shows table fresh.
+// Only the timing columns, to keep it cheap.
+export async function openVote(now: Date) {
+  const { results } = await env.DB.prepare(
+    'SELECT id, venue, starts_at, set_time, closed_at FROM shows WHERE starts_at >= ? ORDER BY starts_at',
+  )
+    .bind(localDay(now))
+    .all<Pick<ShowRow, 'id' | 'venue' | 'starts_at' | 'set_time' | 'closed_at'>>();
+  const show = results.find(
+    (r) => voteState({ startsAt: r.starts_at, setTime: r.set_time, closedAt: r.closed_at }, now) === 'open',
+  );
+  return show ? { id: show.id, venue: show.venue, tonight: show.starts_at.slice(0, 10) === localDay(now) } : null;
 }
 
 // Everything the fan page needs. Records the phone's first visit (and where it came from).

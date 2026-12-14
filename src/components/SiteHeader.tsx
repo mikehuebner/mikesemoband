@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, rootRouteId, useLoaderData } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { MenuIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -13,10 +13,13 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/com
 import { site } from '@/lib/site';
 
 // `note` is the scribble under each link in the phone menu; `prop` and `pen`
-// are the desktop hover gag and squiggle colour (see styles.css).
+// are the desktop hover gag and squiggle colour (see styles.css). Most links jump to a part
+// of the home page; Vote goes to the show-night vote, tagged so backstage sees a phone's
+// first visit came from the menu. Vote only shows while a show's voting is open.
 const nav = [
   {
     label: 'Shows',
+    to: '/',
     hash: 'shows',
     note: 'come sing along',
     prop: 'stars',
@@ -24,6 +27,7 @@ const nav = [
   },
   {
     label: 'Music',
+    to: '/',
     hash: 'songs',
     note: 'the bands we cover',
     prop: 'notes',
@@ -31,10 +35,19 @@ const nav = [
   },
   {
     label: 'Band',
+    to: '/',
     hash: 'band',
     note: "who's who",
     prop: 'amp',
     pen: 'text-marker-orange',
+  },
+  {
+    label: 'Vote',
+    to: '/vote',
+    search: { from: 'nav' },
+    note: 'pick a song we play',
+    prop: 'stars',
+    pen: 'text-pen-blue',
   },
 ] as const;
 
@@ -84,6 +97,8 @@ const squiggle = `M0 4 q5 -3.5 10 0${' t10 0'.repeat(15)}`;
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const vote = useLoaderData({ from: rootRouteId });
+  const items = nav.filter((item) => item.label !== 'Vote' || vote);
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-ink bg-background/95 backdrop-blur">
@@ -93,11 +108,12 @@ export function SiteHeader() {
         </Link>
 
         <nav className="ml-auto hidden items-center gap-1 md:flex">
-          {nav.map((item) => (
+          {items.map((item) => (
             <Link
-              key={item.hash}
-              to="/"
-              hash={item.hash}
+              key={item.label}
+              to={item.to}
+              hash={'hash' in item ? item.hash : undefined}
+              search={'search' in item ? item.search : undefined}
               data-prop={item.prop}
               className="nav-link relative rounded-md px-3 py-2 font-display text-lg tracking-wide outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
@@ -153,11 +169,12 @@ export function SiteHeader() {
 
             <nav className="mt-6">
               <ol>
-                {nav.map((item, i) => (
-                  <li key={item.hash}>
+                {items.map((item, i) => (
+                  <li key={item.label}>
                     <Link
-                      to="/"
-                      hash={item.hash}
+                      to={item.to}
+                      hash={'hash' in item ? item.hash : undefined}
+                      search={'search' in item ? item.search : undefined}
                       onClick={() => setOpen(false)}
                       className="group grid grid-cols-[2.75rem_1fr] items-baseline py-2 outline-none"
                     >

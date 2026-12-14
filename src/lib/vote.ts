@@ -5,7 +5,9 @@
 // shortcut: every show is treated as Pacific; add a per-show zone if the band tours outside it.
 export const TIME_ZONE = 'America/Los_Angeles';
 export const OPENS_BEFORE_MS = 24 * 60 * 60_000; // voting opens a day before the show time
-export const CLOSES_BEFORE_MS = 30 * 60_000; // and closes 30 minutes before the band goes on
+export const CLOSES_BEFORE_MS = 30 * 60_000; // and closes 30 minutes before the band goes on,
+// or, with no set time saved, an hour after the show time, so most shows need no set time.
+export const CLOSES_AFTER_START_MS = 60 * 60_000;
 export const MAX_SONGS = 6;
 // Stands in a setlist for "the song fans vote for". Song IDs start at 1, so 0 is free.
 export const FAN_PICK = 0;
@@ -61,7 +63,9 @@ export const localDateTime = (at: Date) => new Date(wallClock(at.getTime())).toI
 export function voteWindow({ startsAt, setTime }: ShowTimes) {
   return {
     opensAt: new Date(localToDate(startsAt).getTime() - OPENS_BEFORE_MS),
-    closesAt: new Date(localToDate(setTime || startsAt).getTime() - CLOSES_BEFORE_MS),
+    closesAt: setTime
+      ? new Date(localToDate(setTime).getTime() - CLOSES_BEFORE_MS)
+      : new Date(localToDate(startsAt).getTime() + CLOSES_AFTER_START_MS),
   };
 }
 

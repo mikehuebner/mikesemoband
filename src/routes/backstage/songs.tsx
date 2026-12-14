@@ -54,11 +54,7 @@ function Songs() {
         </Button>
       </form>
       <ErrorLine text={error} alert />
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <p>
-          Songs switched on can go on a show’s ballot or setlist. Switch one off to stop offering it; its old votes
-          stay.
-        </p>
+      <div className="mb-3 flex justify-end">
         <span className="shrink-0 font-display text-lg">
           {songs.filter((s) => s.active).length} of {songs.length} on
         </span>

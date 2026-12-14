@@ -4,9 +4,12 @@ import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
 
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
+import { VoteDevtools } from '@/components/VoteDevtools';
+import { VoteSticker } from '@/components/VoteSticker';
 import { absoluteUrl } from '@/lib/head';
 import { site } from '@/lib/site';
 import { themeScript } from '@/lib/theme';
+import { openVoteFn } from '@/server/vote.functions';
 
 import appCss from '../styles.css?url';
 
@@ -24,6 +27,15 @@ const musicGroup = {
 };
 
 export const Route = createRootRoute({
+  // Whether a show's vote is open, so the header and the vote sticker only point there while it
+  // is. Checked at most once a minute while browsing. It runs on every page, so if the check
+  // fails the site still loads, just without the vote links.
+  loader: () =>
+    openVoteFn().catch((error: unknown) => {
+      console.error('vote check failed', error);
+      return null;
+    }),
+  staleTime: 60_000,
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -68,6 +80,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <SiteHeader />
         <div className="flex flex-1 flex-col">{children}</div>
         <SiteFooter />
+        <VoteSticker />
         <TanStackDevtools
           config={{ position: 'bottom-right' }}
           plugins={[
@@ -75,6 +88,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
               name: 'Tanstack Router',
               render: <TanStackRouterDevtoolsPanel />,
             },
+            { name: 'Vote', render: <VoteDevtools /> },
           ]}
         />
         <Scripts />

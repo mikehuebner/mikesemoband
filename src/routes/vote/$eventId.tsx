@@ -3,15 +3,18 @@ import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 // No results here, and nothing refreshes on its own.
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { Check } from 'lucide-react';
+import { Check, LoaderCircleIcon } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { BandsintownWidget } from '@/components/BandsintownWidget';
 import { ErrorLine } from '@/components/ErrorLine';
-import { tilts } from '@/components/Scrapbook';
+import { Doodle, tilts } from '@/components/Scrapbook';
 import { SectionHeading } from '@/components/SectionHeading';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useFloat } from '@/lib/list-motion';
+import { SPRING } from '@/lib/motion';
 import { site } from '@/lib/site';
 import { useTheme } from '@/lib/theme';
 import { useTurnstile } from '@/lib/turnstile';
@@ -49,7 +52,6 @@ function VotePage() {
   const { from } = Route.useSearch();
   const router = useRouter();
   const { show, state } = page;
-  const needsVote = state === 'open' && !page.voted;
 
   // One widget for the page; a vote or a suggestion spends its token and it mints a new one.
   const box = useRef<HTMLDivElement>(null);
@@ -73,21 +75,7 @@ function VotePage() {
           </div>
         )}
 
-        {needsVote && <Ballot page={page} from={from} turnstile={turnstile} onDone={refresh} />}
-
-        {state === 'open' && page.voted && (
-          <>
-            <div className={cn(STICKER, 'on-highlighter mb-8', tilts[0])}>
-              <p className="font-display text-3xl">Thanks for voting!</p>
-            </div>
-            {page.hasShows && (
-              <div className={cn(STICKER, 'mb-8')}>
-                <p className="mb-4 font-display text-2xl">Catch us next</p>
-                <BandsintownWidget hideEventId={show.id} />
-              </div>
-            )}
-          </>
-        )}
+        <BallotOrThanks page={page} from={from} turnstile={turnstile} refresh={refresh} />
 
         {state === 'closed' && (
           <div className={cn(STICKER, 'mb-8', tilts[2])}>
@@ -116,7 +104,113 @@ function VotePage() {
   );
 }
 
+// Doodles that burst out of the thanks sticker as it lands: where each flies to (px from the
+// centre) and how it spins.
+const BURST = [
+  { kind: 'star', x: -150, y: -60, r: -40, color: 'text-highlighter' },
+  { kind: 'heart', x: -110, y: 50, r: -25, color: 'text-marker-red' },
+  { kind: 'star', x: -40, y: -80, r: 30, color: 'text-pen-purple' },
+  { kind: 'heart', x: 30, y: 75, r: 20, color: 'text-pen-purple' },
+  { kind: 'star', x: 90, y: -75, r: 45, color: 'text-marker-red' },
+  { kind: 'heart', x: 140, y: -20, r: 25, color: 'text-highlighter' },
+  { kind: 'star', x: 120, y: 60, r: -30, color: 'text-marker-orange' },
+  { kind: 'star', x: -70, y: 85, r: 50, color: 'text-marker-orange' },
+] as const;
+
+// "Thanks for voting!" Right after a vote it gets slapped down onto the page, overshooting a
+// little, and throws off a burst of doodles. Reduced motion just fades it in, no burst.
+function Thanks({ celebrate }: { celebrate: boolean }) {
+  const reduce = useReducedMotion();
+  const play = celebrate && !reduce;
+  const landFrom = reduce ? { opacity: 0 } : { opacity: 0, scale: 1.8, rotate: -12 };
+  return (
+    <div className="relative mb-8">
+      <motion.div
+        initial={celebrate ? landFrom : false}
+        animate={{ opacity: 1, scale: 1, rotate: 0 }}
+        transition={
+          reduce ? { duration: 0.3 } : { type: 'spring', ...SPRING, damping: 16, opacity: { duration: 0.12 } }
+        }
+        role="status"
+        className={cn(STICKER, 'on-highlighter', tilts[0])}
+      >
+        <p className="font-display text-3xl">Thanks for voting!</p>
+      </motion.div>
+      {play && (
+        <div aria-hidden className="pointer-events-none absolute top-1/2 left-1/2">
+          {BURST.map((d, i) => (
+            <motion.span
+              key={i}
+              className={cn('absolute -top-4 -left-4 size-8', d.color)}
+              initial={{ x: 0, y: 0, scale: 0, opacity: 1, rotate: 0 }}
+              animate={{ x: d.x, y: d.y, scale: [0, 1.2, 0.8], opacity: [1, 1, 0], rotate: d.r }}
+              transition={{ duration: 0.9, delay: 0.18, ease: 'easeOut' }}
+            >
+              <Doodle kind={d.kind} className="size-full" />
+            </motion.span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 type Turnstile = ReturnType<typeof useTurnstile>;
+
+// The ballot fades out before the thanks lands, so the two never overlap. Only a fade: moving
+// or scaling the ballot would pull its fixed countdown pill into the ballot box mid-fade.
+function BallotOrThanks({
+  page,
+  from,
+  turnstile,
+  refresh,
+}: {
+  page: Page;
+  from?: string;
+  turnstile: Turnstile;
+  refresh: () => Promise<void>;
+}) {
+  // The show voted for on this visit, so the celebration plays once, right after voting, and
+  // not when a fan who already voted comes back or opens another show's page.
+  const [votedShow, setVotedShow] = useState<string | null>(null);
+  const celebrate = votedShow === page.show.id;
+  const float = useFloat();
+  if (page.state !== 'open') return null;
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {page.voted ? (
+        <motion.div key="thanks">
+          <Thanks celebrate={celebrate} />
+          {page.hasShows && (
+            // Rises in after the thanks has landed, so it doesn't steal the moment.
+            <motion.div
+              {...float}
+              initial={celebrate ? float.initial : false}
+              transition={{ ...float.transition, delay: 0.55 }}
+              className={cn(STICKER, 'mb-8')}
+            >
+              <p className="mb-4 font-display text-2xl">Catch us next</p>
+              <BandsintownWidget hideEventId={page.show.id} />
+            </motion.div>
+          )}
+        </motion.div>
+      ) : (
+        <motion.div key="ballot" exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: 'easeIn' }}>
+          <Ballot
+            page={page}
+            from={from}
+            turnstile={turnstile}
+            onDone={async () => {
+              setVotedShow(page.show.id);
+              await refresh();
+            }}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
 
 function Ballot({
   page,
@@ -127,7 +221,7 @@ function Ballot({
   page: Page;
   from?: string;
   turnstile: Turnstile;
-  onDone: () => void;
+  onDone: () => Promise<void>;
 }) {
   const [pick, setPick] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
@@ -142,9 +236,12 @@ function Ballot({
       () => ({ ok: false as const, error: "Couldn't send your vote. Try again." }),
     );
     turnstile.reset();
-    setSending(false);
-    if (!res.ok) return setError(res.error);
-    onDone();
+    if (!res.ok) {
+      setSending(false);
+      return setError(res.error);
+    }
+    // Keep the spinner going until the thanks is loaded, so there's no flash of the ballot.
+    await onDone();
   };
 
   return (
@@ -188,15 +285,20 @@ function Ballot({
         disabled={pick === null || !turnstile.token || sending || left === 0}
         onClick={send}
       >
-        {sending
-          ? 'Sending…'
-          : left === 0
-            ? 'Voting’s closed'
-            : pick === null
-              ? 'Tap a song'
-              : !turnstile.token
-                ? 'Checking you’re human…'
-                : 'Lock in my vote'}
+        {sending ? (
+          <>
+            <LoaderCircleIcon aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
+            Locking it in…
+          </>
+        ) : left === 0 ? (
+          'Voting’s closed'
+        ) : pick === null ? (
+          'Tap a song'
+        ) : !turnstile.token ? (
+          'Checking you’re human…'
+        ) : (
+          'Lock in my vote'
+        )}
       </Button>
       <ErrorLine text={error} alert />
     </section>
@@ -289,6 +391,11 @@ function SuggestBox({ page, turnstile, onDone }: { page: Page; turnstile: Turnst
       </h2>
       {editing ? (
         <form onSubmit={send} className="mt-3 grid gap-3">
+          {/* A suggestion is never a vote, so say plainly it won't be played at this show. */}
+          <p className="text-base">
+            No way we can learn it in time for this one, sorry! But tell us what you&apos;re dying to hear and it might
+            turn up at a future show.
+          </p>
           <Input
             value={text}
             onChange={(e) => setText(e.target.value)}

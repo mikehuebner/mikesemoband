@@ -2,6 +2,10 @@
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Quick, settling with a small visible bounce (damping ratio ~0.7). Shared so heights, presses
+// and floating buttons anywhere on the site move the same way.
+export const SPRING = { stiffness: 520, damping: 32 };
+
 const JIGGLE: Keyframe[] = [
   { transform: 'none' },
   { transform: 'translateX(-6px) rotate(-1.5deg)' },

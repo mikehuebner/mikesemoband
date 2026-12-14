@@ -11,7 +11,7 @@ const SCRIPT_SRC = 'https://widgetv3.bandsintown.com/main.min.js';
 const WIDGET_HTML = `<a class="bit-widget-initializer"
   data-artist-name="id_${site.bandsintownId}"
   data-display-limit="5"
-  data-play-my-city-position="bottom"
+  data-play-my-city-position="hidden"
   data-play-my-city-alignment="center"
   data-play-my-city-header-text="Want us to play somewhere? Reach out!"
   data-play-my-city-no-events-header-text="Nothing booked right now. Check back soon!"
