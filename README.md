@@ -50,6 +50,10 @@ Before the first deploy:
 
 To try it locally, run `pnpm exec cf d1 migrations apply <database-id> --local`. Backstage is open in `pnpm dev`, and local R2 and Images work without an account.
 
+## Show-night vote
+
+Songs, shows and their setlists, votes, suggestions and visits live in their own D1 database, `mikesemoband-shows` (`SHOWS_DB` in `cloudflare.config.ts`), apart from booking messages. To set it up, create the database, put its ID in `cloudflare.config.ts`, then run `pnpm exec cf d1 migrations apply <shows-database-id> --dir migrations-shows` (add `--local` for `pnpm dev`). Without `--dir` the command applies the messages migrations instead. `migrations/0002_vote.sql` and `0004_songs.sql` are from before the move and stay so the messages database's migration history still matches.
+
 ## Deploys
 
 Every push to `main` runs lint, typecheck and tests, then deploys to new.mikesemoband.com (`.github/workflows/deploy.yml`). You can also redeploy by hand from the Actions tab. Worker secrets are set once and survive deploys.

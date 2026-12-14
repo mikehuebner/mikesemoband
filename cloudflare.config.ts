@@ -13,6 +13,9 @@ export default defineConfig({
       // Booking form (src/server/contact.ts). Locally these come from .dev.vars.
       // Every message is saved here before the emails go out. Schema: migrations/.
       DB: bindings.d1({ name: 'mikesemoband-messages', id: '483721aa-d79e-4d4f-a894-e2a2bb61ffd7' }),
+      // Show-night vote: songs, shows and setlists, votes, suggestions, visits. Kept apart from
+      // booking messages. Schema: migrations-shows/.
+      SHOWS_DB: bindings.d1({ name: 'mikesemoband-shows', id: '3c990cdb-96dd-40d1-a8f7-cf7d43706da2' }),
       // 5 messages per visitor per minute. The namespace is any integer unique in the account.
       CONTACT_LIMITER: bindings.rateLimit({ namespace: '1002', simple: { limit: 5, period: 60 } }),
       EMAIL: bindings.sendEmail(),

@@ -1,6 +1,6 @@
 // Show-night vote: shows from Bandsintown, the ballot, votes, suggestions and visits in D1.
 // Timing rules live in src/lib/vote.ts; the server functions the pages call are in
-// src/server/vote.functions.ts. Tables: migrations/0002_vote.sql.
+// src/server/vote.functions.ts. Tables: migrations-shows/ (the SHOWS_DB database).
 import { env } from 'cloudflare:workers';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
@@ -84,7 +84,7 @@ export async function syncShows() {
     if (!res.ok) throw new Error(`bandsintown ${res.status}`);
     const events = await res.json<BitEvent[]>();
     if (!Array.isArray(events)) throw new Error('bandsintown: not a list');
-    const upsert = env.DB.prepare(
+    const upsert = env.SHOWS_DB.prepare(
       `INSERT INTO shows (id, starts_at, venue, city) VALUES (?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET starts_at = excluded.starts_at, venue = excluded.venue, city = excluded.city`,
     );
@@ -98,7 +98,7 @@ export async function syncShows() {
           [e.venue?.city, e.venue?.region].filter(Boolean).join(', '),
         ),
       );
-    if (rows.length) await env.DB.batch(rows);
+    if (rows.length) await env.SHOWS_DB.batch(rows);
     syncedAt = Date.now();
   } catch (error) {
     console.error('vote: show sync failed', errorText(error));
@@ -107,19 +107,19 @@ export async function syncShows() {
 
 export async function listShows() {
   await syncShows();
-  const { results } = await env.DB.prepare('SELECT * FROM shows ORDER BY starts_at').all<ShowRow>();
+  const { results } = await env.SHOWS_DB.prepare('SELECT * FROM shows ORDER BY starts_at').all<ShowRow>();
   return results.map(toShow);
 }
 
 async function getShow(id: string) {
   await syncShows();
-  const row = await env.DB.prepare('SELECT * FROM shows WHERE id = ?').bind(id).first<ShowRow>();
+  const row = await env.SHOWS_DB.prepare('SELECT * FROM shows WHERE id = ?').bind(id).first<ShowRow>();
   return row ? toShow(row) : null;
 }
 
 const activeSongs = async () =>
   (
-    await env.DB.prepare('SELECT id, title FROM songs WHERE active = 1 ORDER BY title').all<{
+    await env.SHOWS_DB.prepare('SELECT id, title FROM songs WHERE active = 1 ORDER BY title').all<{
       id: number;
       title: string;
     }>()
@@ -127,7 +127,9 @@ const activeSongs = async () =>
 
 async function songsById(ids: number[]) {
   if (!ids.length) return [];
-  const { results } = await env.DB.prepare(`SELECT id, title FROM songs WHERE id IN (${ids.map(() => '?').join(',')})`)
+  const { results } = await env.SHOWS_DB.prepare(
+    `SELECT id, title FROM songs WHERE id IN (${ids.map(() => '?').join(',')})`,
+  )
     .bind(...ids)
     .all<{ id: number; title: string }>();
   // Keep the band's order.
@@ -143,10 +145,10 @@ async function ballot(show: Show, state: VoteState) {
     const offered = active.filter((s) => !show.setlist.includes(s.id));
     const picks = randomPicks(offered.length >= 2 ? offered : active, MAX_SONGS).map((s) => s.id);
     // Only fills an empty ballot, so two fans arriving at once can't each pick a different one.
-    await env.DB.prepare('UPDATE shows SET song_ids = ? WHERE id = ? AND song_ids IS NULL')
+    await env.SHOWS_DB.prepare('UPDATE shows SET song_ids = ? WHERE id = ? AND song_ids IS NULL')
       .bind(JSON.stringify(picks), show.id)
       .run();
-    const fresh = await env.DB.prepare('SELECT song_ids FROM shows WHERE id = ?')
+    const fresh = await env.SHOWS_DB.prepare('SELECT song_ids FROM shows WHERE id = ?')
       .bind(show.id)
       .first<string>('song_ids');
     show.songIds = fresh ? (JSON.parse(fresh) as number[]) : [];
@@ -167,7 +169,9 @@ export async function pickShowId(now: Date) {
 
 async function hasVoted(showId: string, device: string) {
   return (
-    (await env.DB.prepare('SELECT 1 FROM votes WHERE show_id = ? AND device = ?').bind(showId, device).first()) !== null
+    (await env.SHOWS_DB.prepare('SELECT 1 FROM votes WHERE show_id = ? AND device = ?')
+      .bind(showId, device)
+      .first()) !== null
   );
 }
 
@@ -176,7 +180,7 @@ async function hasVoted(showId: string, device: string) {
 // Skips the Bandsintown sync: this runs on every page, and the QR code and backstage visits
 // keep the shows table fresh. Only the timing columns, to keep it cheap.
 export async function openVote(now: Date, device?: string) {
-  const { results } = await env.DB.prepare(
+  const { results } = await env.SHOWS_DB.prepare(
     'SELECT id, venue, starts_at, set_time, closed_at FROM shows WHERE starts_at >= ? ORDER BY starts_at',
   )
     .bind(localDay(now))
@@ -193,18 +197,20 @@ export async function openVote(now: Date, device?: string) {
 export async function fanPage(eventId: string, device: string, source: string | undefined, now: Date) {
   const show = await getShow(eventId);
   if (!show) return null;
-  await env.DB.prepare('INSERT OR IGNORE INTO visits (show_id, device, source) VALUES (?, ?, ?)')
+  await env.SHOWS_DB.prepare('INSERT OR IGNORE INTO visits (show_id, device, source) VALUES (?, ?, ?)')
     .bind(show.id, device, source?.slice(0, 32) || null)
     .run();
   const state = voteState(show, now);
   const [songs, voted, suggestion, upcoming] = await Promise.all([
     state === 'open' ? ballot(show, state) : [],
     hasVoted(show.id, device),
-    env.DB.prepare('SELECT text FROM suggestions WHERE show_id = ? AND device = ?')
+    env.SHOWS_DB.prepare('SELECT text FROM suggestions WHERE show_id = ? AND device = ?')
       .bind(show.id, device)
       .first<string>('text'),
     // Any other show today or later, so the thank-you can point to where we play next.
-    env.DB.prepare('SELECT 1 FROM shows WHERE starts_at >= ? AND id != ? LIMIT 1').bind(localDay(now), show.id).first(),
+    env.SHOWS_DB.prepare('SELECT 1 FROM shows WHERE starts_at >= ? AND id != ? LIMIT 1')
+      .bind(localDay(now), show.id)
+      .first(),
   ]);
   return {
     show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city },
@@ -235,7 +241,7 @@ export async function castVote(
   if (state !== 'open') return { ok: false, error: "Sorry! You've missed your window." };
   if (!(await ballot(show, state)).some((s) => s.id === songId))
     return { ok: false, error: "That song isn't on tonight's list." };
-  const { meta } = await env.DB.prepare(
+  const { meta } = await env.SHOWS_DB.prepare(
     'INSERT OR IGNORE INTO votes (show_id, device, song_id, source) VALUES (?, ?, ?, ?)',
   )
     .bind(show.id, device, songId, source)
@@ -252,7 +258,7 @@ export async function suggest(eventId: string, text: string, device: string, now
   const show = await getShow(eventId);
   if (!show) return { ok: false, error: "We couldn't find that show." };
   if (voteState(show, now) === 'over') return { ok: false, error: 'That show is over.' };
-  await env.DB.prepare(
+  await env.SHOWS_DB.prepare(
     `INSERT INTO suggestions (show_id, device, text, key) VALUES (?, ?, ?, ?)
      ON CONFLICT (show_id, device) DO UPDATE SET text = excluded.text, key = excluded.key,
        created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
@@ -280,7 +286,7 @@ export async function requireBand(accessToken: string | undefined) {
 
 export async function backstageShows(now: Date) {
   const shows = await listShows();
-  const { results: counts } = await env.DB.prepare(
+  const { results: counts } = await env.SHOWS_DB.prepare(
     `SELECT id,
        (SELECT count(*) FROM visits WHERE show_id = shows.id) AS visits,
        (SELECT count(*) FROM votes WHERE show_id = shows.id) AS votes,
@@ -306,16 +312,16 @@ export async function backstageShows(now: Date) {
 // The Fans tab: totals over every show, who won each vote, and what fans keep asking for.
 export async function fanStats() {
   const [totals, tally, requested] = await Promise.all([
-    env.DB.prepare(
+    env.SHOWS_DB.prepare(
       `SELECT (SELECT count(*) FROM visits) AS visits, (SELECT count(*) FROM votes) AS votes,
          (SELECT count(*) FROM suggestions) AS suggestions`,
     ).first<{ visits: number; votes: number; suggestions: number }>(),
-    env.DB.prepare(
+    env.SHOWS_DB.prepare(
       `SELECT v.show_id AS showId, s.venue, s.starts_at AS startsAt, so.title, count(*) AS n
        FROM votes v JOIN shows s ON s.id = v.show_id JOIN songs so ON so.id = v.song_id
        GROUP BY v.show_id, v.song_id ORDER BY s.starts_at DESC, so.title`,
     ).all<SongTally>(),
-    env.DB.prepare(
+    env.SHOWS_DB.prepare(
       `SELECT min(text) AS text, count(*) AS n, count(DISTINCT show_id) AS shows
        FROM suggestions GROUP BY key ORDER BY n DESC, text LIMIT 20`,
     ).all<{ text: string; n: number; shows: number }>(),
@@ -331,7 +337,7 @@ export async function backstageShow(eventId: string, now: Date) {
   const show = await getShow(eventId);
   if (!show) return null;
   const bind = <T>(sql: string) =>
-    env.DB.prepare(sql)
+    env.SHOWS_DB.prepare(sql)
       .bind(show.id)
       .all<T>()
       .then((r) => r.results);
@@ -386,10 +392,10 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
   const show = await getShow(eventId);
   if (!show) return { ok: false, error: "We couldn't find that show." };
   const set = (sql: string, value: string | null) =>
-    env.DB.prepare(`UPDATE shows SET ${sql} = ? WHERE id = ?`).bind(value, show.id).run();
+    env.SHOWS_DB.prepare(`UPDATE shows SET ${sql} = ? WHERE id = ?`).bind(value, show.id).run();
 
   if (change.kind === 'songs') {
-    const voted = await env.DB.prepare('SELECT 1 FROM votes WHERE show_id = ? LIMIT 1').bind(show.id).first();
+    const voted = await env.SHOWS_DB.prepare('SELECT 1 FROM votes WHERE show_id = ? LIMIT 1').bind(show.id).first();
     if (voted) return { ok: false, error: "Fans have already voted, so the list can't change." };
     const active = await activeSongs();
     const ids = [...new Set(change.songIds)].filter((id) => active.some((s) => s.id === id));
@@ -418,7 +424,7 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
 }
 
 export async function allSongs(): Promise<Song[]> {
-  const { results } = await env.DB.prepare('SELECT id, title, active FROM songs ORDER BY title').all<{
+  const { results } = await env.SHOWS_DB.prepare('SELECT id, title, active FROM songs ORDER BY title').all<{
     id: number;
     title: string;
     active: number;
@@ -429,13 +435,13 @@ export async function allSongs(): Promise<Song[]> {
 export async function addSong(title: string): Promise<Result> {
   const clean = title.replace(/\s+/g, ' ').trim();
   if (!clean || clean.length > MAX_SUGGESTION) return { ok: false, error: 'Type a song title.' };
-  const { meta } = await env.DB.prepare('INSERT OR IGNORE INTO songs (title) VALUES (?)').bind(clean).run();
+  const { meta } = await env.SHOWS_DB.prepare('INSERT OR IGNORE INTO songs (title) VALUES (?)').bind(clean).run();
   if (!meta.changes) return { ok: false, error: "That song's already on the list." };
   return { ok: true };
 }
 
 export async function setSongActive(id: number, active: boolean): Promise<Result> {
-  await env.DB.prepare('UPDATE songs SET active = ? WHERE id = ?')
+  await env.SHOWS_DB.prepare('UPDATE songs SET active = ? WHERE id = ?')
     .bind(active ? 1 : 0, id)
     .run();
   return { ok: true };
@@ -483,18 +489,20 @@ export async function demoAction(eventId: string, device: string, action: 'clear
   const show = await getShow(eventId);
   if (!show) return;
   if (action === 'reset') {
-    await env.DB.batch([
+    await env.SHOWS_DB.batch([
       ...['votes', 'suggestions', 'visits'].map((t) =>
-        env.DB.prepare(`DELETE FROM ${t} WHERE show_id = ?`).bind(show.id),
+        env.SHOWS_DB.prepare(`DELETE FROM ${t} WHERE show_id = ?`).bind(show.id),
       ),
-      env.DB.prepare('UPDATE shows SET song_ids = NULL, set_time = NULL, closed_at = NULL WHERE id = ?').bind(show.id),
+      env.SHOWS_DB.prepare('UPDATE shows SET song_ids = NULL, set_time = NULL, closed_at = NULL WHERE id = ?').bind(
+        show.id,
+      ),
     ]);
     return;
   }
   if (action === 'clear') {
-    await env.DB.batch(
+    await env.SHOWS_DB.batch(
       ['votes', 'suggestions', 'visits'].map((t) =>
-        env.DB.prepare(`DELETE FROM ${t} WHERE show_id = ? AND device = ?`).bind(show.id, device),
+        env.SHOWS_DB.prepare(`DELETE FROM ${t} WHERE show_id = ? AND device = ?`).bind(show.id, device),
       ),
     );
     return;
@@ -511,11 +519,11 @@ export async function demoAction(eventId: string, device: string, action: 'clear
     const fan = `demo-${crypto.randomUUID()}`;
     const source = Math.random() < 0.8 ? 'qr' : Math.random() < 0.5 ? 'ig' : null;
     stmts.push(
-      env.DB.prepare('INSERT INTO visits (show_id, device, source) VALUES (?, ?, ?)').bind(show.id, fan, source),
+      env.SHOWS_DB.prepare('INSERT INTO visits (show_id, device, source) VALUES (?, ?, ?)').bind(show.id, fan, source),
     );
     if (songs.length && Math.random() < 0.85)
       stmts.push(
-        env.DB.prepare('INSERT INTO votes (show_id, device, song_id, source) VALUES (?, ?, ?, ?)').bind(
+        env.SHOWS_DB.prepare('INSERT INTO votes (show_id, device, song_id, source) VALUES (?, ?, ?, ?)').bind(
           show.id,
           fan,
           pickSong().id,
@@ -525,7 +533,7 @@ export async function demoAction(eventId: string, device: string, action: 'clear
     if (Math.random() < 0.35) {
       const text = FAKE_SUGGESTIONS[Math.floor(Math.random() * FAKE_SUGGESTIONS.length)];
       stmts.push(
-        env.DB.prepare('INSERT INTO suggestions (show_id, device, text, key) VALUES (?, ?, ?, ?)').bind(
+        env.SHOWS_DB.prepare('INSERT INTO suggestions (show_id, device, text, key) VALUES (?, ?, ?, ?)').bind(
           show.id,
           fan,
           text,
@@ -534,5 +542,5 @@ export async function demoAction(eventId: string, device: string, action: 'clear
       );
     }
   }
-  await env.DB.batch(stmts);
+  await env.SHOWS_DB.batch(stmts);
 }
