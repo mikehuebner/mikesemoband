@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { BackstagePage, noindex, PANEL } from '@/components/Backstage';
 import { ErrorLine } from '@/components/ErrorLine';
+import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { saveSongFn, songsFn } from '@/server/vote.functions';
@@ -53,54 +54,27 @@ function Songs() {
         </Button>
       </form>
       <ErrorLine text={error} alert />
-      <p className="mb-4">
-        Songs switched <strong>on</strong> can go on a show’s ballot. Switch one <strong>off</strong> to stop offering
-        it; its old votes stay.
-      </p>
-      {[true, false].map((active) => {
-        const group = songs.filter((s) => !!s.active === active);
-        if (!group.length) return null;
-        return (
-          <section key={String(active)} className="mb-6">
-            <h2 className="mb-2 text-sm font-semibold tracking-wide uppercase">
-              {active ? 'On' : 'Off'} ({group.length})
-            </h2>
-            <ul className={cn(PANEL, 'grid gap-1 p-2')}>
-              {group.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={active}
-                    disabled={busy}
-                    onClick={() => save({ id: s.id, active: !active })}
-                    className="flex w-full items-center gap-3 px-2 py-2 text-left disabled:opacity-60"
-                  >
-                    <span className={cn('flex-1', !active && 'text-muted-foreground')}>{s.title}</span>
-                    <Switch on={active} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-    </BackstagePage>
-  );
-}
-
-// Drawn switch with the word on it, so "on" and "off" can't be misread.
-function Switch({ on }: { on: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'flex h-8 w-16 shrink-0 items-center border-2 border-ink px-1 font-display text-xs',
-        on ? 'flex-row-reverse on-highlighter' : 'bg-muted',
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <p>
+          Songs switched on can go on a show’s ballot or setlist. Switch one off to stop offering it; its old votes
+          stay.
+        </p>
+        <span className="shrink-0 font-display text-lg">
+          {songs.filter((s) => s.active).length} of {songs.length} on
+        </span>
+      </div>
+      {/* One list in a fixed order, so a row stays under your thumb after you flip it. */}
+      {songs.length > 0 && (
+        <ul className={cn(PANEL, 'grid gap-1 p-2')}>
+          {songs.map((s) => (
+            <li key={s.id}>
+              <SwitchRow on={!!s.active} disabled={busy} onClick={() => save({ id: s.id, active: !s.active })}>
+                {s.title}
+              </SwitchRow>
+            </li>
+          ))}
+        </ul>
       )}
-    >
-      <span className="size-5 border-2 border-ink bg-card" />
-      <span className="flex-1 text-center">{on ? 'On' : 'Off'}</span>
-    </span>
+    </BackstagePage>
   );
 }

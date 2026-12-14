@@ -391,7 +391,7 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
 }
 
 export async function allSongs(): Promise<Song[]> {
-  const { results } = await env.DB.prepare('SELECT id, title, active FROM songs ORDER BY active DESC, title').all<{
+  const { results } = await env.DB.prepare('SELECT id, title, active FROM songs ORDER BY title').all<{
     id: number;
     title: string;
     active: number;

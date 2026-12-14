@@ -2,11 +2,12 @@
 // Made for a phone. Nothing refreshes on its own; tap Refresh.
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { Check, X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useState } from 'react';
 
 import { BackstagePage, noindex, PANEL, Stat, StateBadge } from '@/components/Backstage';
 import { ErrorLine } from '@/components/ErrorLine';
+import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FAN_PICK, formatWhen, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
@@ -309,64 +310,50 @@ function fanPickNote({ results, state }: Data) {
   return state === 'open' ? `Leading: ${leaders}` : `Won: ${leaders}`;
 }
 
-// What the band plays, in order. The fan-pick row is where the vote winner goes; take it out
-// on a night with no room for it. Random ballot picks skip setlist songs, but a song can still
-// go on the ballot by hand. Each change saves right away, even during voting.
+// Every song, toggled on if you're playing it. The fan pick is a spot for whatever wins the
+// vote; turn it off on a night with no room for it. Random ballot picks skip songs you're
+// playing, but a song can still go on the ballot by hand. Each tap saves right away.
 function Setlist({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const ids = data.setlist.map((s) => s.id);
   const onBallot = new Set(data.results.map((s) => s.id));
-  const options = data.songs.filter((s) => !ids.includes(s.id));
-  const hasFanPick = ids.includes(FAN_PICK);
-  const save = (songIds: number[]) => change({ kind: 'setlist', songIds });
+  // A song hidden from the song list after it went in the setlist still needs a way out.
+  const listed = new Set(data.songs.map((s) => s.id));
+  const songs = [...data.songs, ...data.setlist.filter((s) => s.id !== FAN_PICK && !listed.has(s.id))];
+  const playing = ids.filter((id) => id !== FAN_PICK).length;
+  const toggle = (id: number) =>
+    change({ kind: 'setlist', songIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] });
 
   return (
     <section className="mb-8">
-      <h2 className="mb-3 font-display text-2xl">Tonight’s setlist</h2>
-      {data.setlist.length > 0 && (
-        <ol className={cn(PANEL, 'mb-3 grid gap-1 p-2')}>
-          {data.setlist.map((s, i) => (
-            <li key={s.id} className={cn('flex items-center gap-3 pl-2', s.id === FAN_PICK && 'on-highlighter')}>
-              <span className="w-5 shrink-0 text-right font-display">{i + 1}</span>
-              {s.id === FAN_PICK ? (
-                <span className="flex-1">
-                  <span className="font-display text-lg">Fan pick</span>
-                  <span className="block text-sm">{fanPickNote(data)}</span>
-                </span>
-              ) : (
-                <span className="flex-1">{s.title}</span>
-              )}
-              <Button
-                size="icon-lg"
-                variant="ghost"
-                disabled={busy}
-                aria-label={s.id === FAN_PICK ? 'Remove the fan pick' : `Take ${s.title} out of the setlist`}
-                onClick={() => save(ids.filter((x) => x !== s.id))}
-              >
-                <X />
-              </Button>
-            </li>
-          ))}
-        </ol>
-      )}
-      {/* A native picker: on a phone it opens the system list, which is easy to scroll and tap. */}
-      <select
-        value=""
-        disabled={busy || (!options.length && hasFanPick)}
-        onChange={(e) => save([...ids, Number(e.target.value)])}
-        aria-label="Add a song to the setlist"
-        className="h-12 w-full border-2 border-ink bg-card px-3 text-lg disabled:opacity-60"
-      >
-        <option value="" disabled>
-          {options.length || !hasFanPick ? '+ Add a song' : 'Every song is in the setlist'}
-        </option>
-        {!hasFanPick && <option value={FAN_PICK}>★ Fan pick (whatever wins the vote)</option>}
-        {options.map((s) => (
-          <option key={s.id} value={s.id}>
-            {onBallot.has(s.id) ? `${s.title} (on the ballot)` : s.title}
-          </option>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-2xl">Tonight’s setlist</h2>
+        <span className="font-display text-lg">{playing} playing</span>
+      </div>
+      <ul className={cn(PANEL, 'grid gap-1 p-2')}>
+        <li>
+          <SwitchRow
+            on={ids.includes(FAN_PICK)}
+            note={fanPickNote(data)}
+            disabled={busy}
+            onClick={() => toggle(FAN_PICK)}
+          >
+            ★ Fan pick
+          </SwitchRow>
+        </li>
+        {songs.map((s) => (
+          <li key={s.id}>
+            <SwitchRow
+              on={ids.includes(s.id)}
+              note={onBallot.has(s.id) ? 'On the ballot' : undefined}
+              disabled={busy}
+              onClick={() => toggle(s.id)}
+            >
+              {s.title}
+            </SwitchRow>
+          </li>
         ))}
-      </select>
+      </ul>
       <ErrorLine text={error} alert />
     </section>
   );
