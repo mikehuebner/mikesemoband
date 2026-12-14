@@ -1,3 +1,6 @@
+// One show, for the band, in two tabs: the setlist, and the fan vote (when it runs, the ballot,
+// then the results). Made for a phone. Nothing refreshes on its own; tap Refresh.
+import { Tabs } from '@base-ui/react/tabs';
 import {
   closestCenter,
   DndContext,
@@ -16,15 +19,13 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-// One show, for the band: the setlist, then the fan vote (ballot, results, numbers, set time).
-// Made for a phone. Nothing refreshes on its own; tap Refresh.
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { Check, GripVertical } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { useState } from 'react';
 
-import { BackstagePage, noindex, PANEL, Stat, StateBadge } from '@/components/Backstage';
+import { BackstagePage, noindex, PANEL, StateBadge } from '@/components/Backstage';
 import { ErrorLine } from '@/components/ErrorLine';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
@@ -34,7 +35,11 @@ import { FAN_PICK, formatWhen, localToDate, MAX_SONGS, randomPicks } from '@/lib
 import type { ShowChange } from '@/server/vote';
 import { backstageShowFn, changeShowFn } from '@/server/vote.functions';
 
+type Tab = 'setlist' | 'vote';
+
 export const Route = createFileRoute('/backstage/$eventId')({
+  // The open tab is in the address, so Back and a reload keep it.
+  validateSearch: (s: Record<string, unknown>): { tab?: Tab } => (s.tab === 'vote' ? { tab: 'vote' } : {}),
   loader: async ({ params }) => {
     const show = await backstageShowFn({ data: { eventId: params.eventId } });
     if (!show) throw notFound();
@@ -73,16 +78,17 @@ function useChange(eventId: string) {
 
 const IN_SETLIST = 'Already in the setlist';
 
-// One list, top to bottom: what we're playing, then everything about the fan vote.
 function ShowDashboard() {
   const data = Route.useLoaderData();
+  const { tab = 'setlist' } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const router = useRouter();
   const { show, state } = data;
 
   return (
     <BackstagePage tab="shows">
       <h2 className="font-display text-3xl">{show.venue}</h2>
-      <div className="mb-8 flex flex-wrap items-center gap-3">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
         <span>
           {formatWhen(localToDate(show.startsAt))} • {show.city}
         </span>
@@ -95,31 +101,55 @@ function ShowDashboard() {
         </Link>
       </div>
 
-      {/* Keyed so the field shows the saved time again after a save or reset. */}
-      <SetTime key={show.setTime ?? ''} data={data} />
-      <Setlist data={data} />
-      <VoteWindow data={data} />
-      {/* Once anyone votes, the ballot can't change, so the results take its place. */}
-      {data.stats.votes ? (
-        <section className="mb-8">
-          <h2 className="mb-1 font-display text-2xl">Votes</h2>
-          <p className="mb-3 text-sm">Fans have voted, so the ballot is locked.</p>
-          <Results data={data} />
-        </section>
-      ) : (
-        <SongPicker data={data} />
-      )}
-      <FanNumbers data={data} />
+      <Tabs.Root
+        value={tab}
+        onValueChange={(v) =>
+          navigate({ search: v === 'vote' ? { tab: 'vote' } : {}, replace: true, resetScroll: false })
+        }
+      >
+        {/* Both panels stay mounted, so an unsaved ballot survives a look at the setlist. */}
+        <Tabs.List className="mb-6 grid grid-cols-2 border-2 border-ink bg-card p-1">
+          <Tabs.Tab value="setlist" className={TAB}>
+            Setlist
+          </Tabs.Tab>
+          <Tabs.Tab value="vote" className={TAB}>
+            Fan vote
+          </Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="setlist" keepMounted>
+          <Setlist data={data} />
+        </Tabs.Panel>
+        <Tabs.Panel value="vote" keepMounted>
+          <VoteWindow data={data} />
+          {/* Once anyone votes, the ballot can't change, so the results take its place. */}
+          {data.votes ? (
+            <section className="mb-8">
+              <h2 className="mb-1 font-display text-2xl">Votes</h2>
+              <p className="mb-3 text-sm">
+                {data.votes} {data.votes === 1 ? 'vote' : 'votes'} from {data.visits}{' '}
+                {data.visits === 1 ? 'phone' : 'phones'} that opened the page. The ballot is locked.
+              </p>
+              <Results data={data} />
+            </section>
+          ) : (
+            <SongPicker data={data} />
+          )}
+        </Tabs.Panel>
+      </Tabs.Root>
     </BackstagePage>
   );
 }
 
+const TAB =
+  'py-2 text-center font-display text-lg sm:text-xl data-active:on-highlighter not-data-active:hover:bg-muted';
+
+// The set time sits here, not with the setlist, because all it changes is when voting closes.
 function VoteWindow({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const { state, closedByBand } = data;
   return (
     <section className="mb-8">
-      <h2 className="mb-1 font-display text-2xl">Fan vote</h2>
+      <h2 className="mb-1 font-display text-2xl">Voting</h2>
       <p className="mb-3">
         Opens <strong>{formatWhen(new Date(data.opensAt))}</strong>, closes{' '}
         <strong>{formatWhen(new Date(data.closesAt))}</strong>
@@ -129,7 +159,7 @@ function VoteWindow({ data }: { data: Data }) {
         <>
           <Button
             size="lg"
-            className="h-14 w-full text-xl"
+            className="mb-4 h-14 w-full text-xl"
             variant={closedByBand ? 'outline' : 'default'}
             disabled={busy}
             onClick={() => change({ kind: 'close', closed: !closedByBand })}
@@ -139,53 +169,9 @@ function VoteWindow({ data }: { data: Data }) {
           <ErrorLine text={error} alert />
         </>
       )}
+      {/* Keyed so the field shows the saved time again after a save or reset. */}
+      <SetTime key={data.show.setTime ?? ''} data={data} />
     </section>
-  );
-}
-
-function FanNumbers({ data }: { data: Data }) {
-  const { stats } = data;
-  return (
-    <>
-      <section className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="phones scanned" value={stats.visits} />
-        <Stat label="votes" value={stats.votes} />
-        <Stat label="turnout" value={stats.visits ? `${Math.round((100 * stats.votes) / stats.visits)}%` : '–'} />
-        <Stat label="suggestions" value={stats.suggestions} />
-      </section>
-
-      {stats.sources.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 font-display text-2xl">Where fans came from</h2>
-          <ul className={cn(PANEL, 'grid gap-1')}>
-            {stats.sources.map((s) => (
-              <li key={s.source} className="flex justify-between">
-                <span>{s.source === 'qr' ? 'QR code' : s.source}</span>
-                <span className="text-muted-foreground">
-                  {s.visits} scans, {s.votes} votes
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="mb-8">
-        <h2 className="mb-3 font-display text-2xl">Asked for tonight</h2>
-        {data.suggestions.length ? (
-          <ul className={cn(PANEL, 'grid gap-1')}>
-            {data.suggestions.map((s) => (
-              <li key={s.text} className="flex justify-between gap-4">
-                <span>{s.text}</span>
-                <span className="text-muted-foreground">{s.n}×</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>None yet.</p>
-        )}
-      </section>
-    </>
   );
 }
 
@@ -194,7 +180,7 @@ function Results({ data }: { data: Data }) {
   return (
     <ol className="grid gap-2">
       {data.results.map((s) => {
-        const share = data.stats.votes ? s.votes / data.stats.votes : 0;
+        const share = s.votes / data.votes;
         const winning = top > 0 && s.votes === top;
         return (
           <li key={s.id} className={cn(PANEL, 'relative overflow-hidden p-3', winning && 'on-highlighter')}>
@@ -372,15 +358,13 @@ function SongPicker({ data }: { data: Data }) {
   );
 }
 
-// What the vote has done for the fan-pick row so far.
-function fanPickNote({ results, state }: Data) {
+// The fan-pick row, with the song fans have voted for most so far (the winner once voting's
+// done). Ties show every leader.
+function fanPickTitle({ results }: Data) {
   const top = Math.max(0, ...results.map((s) => s.votes));
-  if (!top) return state === 'early' ? 'Fans vote on the night' : 'No votes yet';
-  const leaders = results
-    .filter((s) => s.votes === top)
-    .map((s) => s.title)
-    .join(' / ');
-  return state === 'open' ? `Leading: ${leaders}` : `Won: ${leaders}`;
+  if (!top) return 'Fan pick';
+  const leaders = results.filter((s) => s.votes === top).map((s) => s.title);
+  return `Fan pick: ${leaders.join(' / ')}`;
 }
 
 // dnd-kit treats an id of 0 as "nothing", and 0 is the fan pick, so rows get string ids.
@@ -421,11 +405,8 @@ function Setlist({ data }: { data: Data }) {
   // A song hidden from the song list after it went in the setlist still needs a way out.
   const listed = new Set(data.songs.map((s) => s.id));
   const songs = [...data.songs, ...data.setlist.filter((s) => s.id !== FAN_PICK && !listed.has(s.id))];
-  const titles = new Map([[FAN_PICK, '★ Fan pick'], ...songs.map((s): [number, string] => [s.id, s.title])]);
-  const note = (id: number) => {
-    if (id === FAN_PICK) return fanPickNote(data);
-    if (onBallot.has(id)) return 'On the ballot';
-  };
+  const titles = new Map([[FAN_PICK, fanPickTitle(data)], ...songs.map((s): [number, string] => [s.id, s.title])]);
+  const note = (id: number) => (onBallot.has(id) ? 'On the ballot' : undefined);
   const rest = [FAN_PICK, ...songs.map((s) => s.id)].filter((id) => !order.includes(id));
 
   const save = async (songIds: number[]) => {
@@ -623,19 +604,13 @@ function SetTime({ data }: { data: Data }) {
   const day = data.show.startsAt.slice(0, 10);
   // Empty until saved: prefilling the show time would close voting earlier than the default.
   const [value, setValue] = useState(data.show.setTime?.slice(11, 16) ?? '');
-  const closes = <strong>{formatWhen(new Date(data.closesAt))}</strong>;
   return (
-    <section className="mb-8">
-      <h2 className="mb-1 font-display text-2xl">When do you go on?</h2>
-      <p className="mb-3 text-sm">
-        {data.show.setTime ? (
-          <>Voting closes {closes}, 30 minutes before you go on.</>
-        ) : (
-          <>
-            Voting closes {closes}, an hour after the Bandsintown time. Set when you go on only if that doesn’t fit, and
-            voting will close 30 minutes before your set.
-          </>
-        )}
+    <div>
+      <h3 className="mb-1 text-sm font-semibold tracking-wide uppercase">When do you go on?</h3>
+      <p className="mb-2 text-sm">
+        {data.show.setTime
+          ? 'Voting closes 30 minutes before you go on.'
+          : 'Not set, so voting closes an hour after the Bandsintown time. If you go on later, set it and voting closes 30 minutes before.'}
       </p>
       <div className="flex flex-wrap gap-2">
         <Input
@@ -655,6 +630,6 @@ function SetTime({ data }: { data: Data }) {
         )}
       </div>
       <ErrorLine text={error} alert />
-    </section>
+    </div>
   );
 }

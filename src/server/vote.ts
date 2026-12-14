@@ -341,19 +341,12 @@ export async function backstageShow(eventId: string, now: Date) {
       .bind(show.id)
       .all<T>()
       .then((r) => r.results);
-  const [ballotSongs, setlist, songs, tally, suggestions, sources] = await Promise.all([
+  const [ballotSongs, setlist, songs, tally, visits] = await Promise.all([
     songsById(show.songIds ?? []),
     songsById(show.setlist),
     activeSongs(),
     bind<{ song_id: number; n: number }>('SELECT song_id, count(*) AS n FROM votes WHERE show_id = ? GROUP BY song_id'),
-    bind<{ text: string; n: number }>(
-      'SELECT min(text) AS text, count(*) AS n FROM suggestions WHERE show_id = ? GROUP BY key ORDER BY n DESC, text',
-    ),
-    bind<{ source: string; visits: number; votes: number }>(
-      `SELECT coalesce(v.source, 'direct') AS source, count(*) AS visits, count(x.device) AS votes
-       FROM visits v LEFT JOIN votes x ON x.show_id = v.show_id AND x.device = v.device
-       WHERE v.show_id = ? GROUP BY 1 ORDER BY visits DESC`,
-    ),
+    bind<{ n: number }>('SELECT count(*) AS n FROM visits WHERE show_id = ?'),
   ]);
   const votes = tally.reduce((n, t) => n + t.n, 0);
   const byId = new Map(setlist.map((s) => [s.id, s]));
@@ -369,13 +362,9 @@ export async function backstageShow(eventId: string, now: Date) {
     // The fan pick keeps its place in the band's order; the page draws that row its own way.
     setlist: show.setlist.flatMap((id) => (id === FAN_PICK ? [{ id, title: 'Fan pick' }] : (byId.get(id) ?? []))),
     songs,
-    suggestions,
-    stats: {
-      visits: sources.reduce((n, s) => n + s.visits, 0),
-      votes,
-      suggestions: suggestions.reduce((n, s) => n + s.n, 0),
-      sources,
-    },
+    votes,
+    // count(*) always returns one row.
+    visits: visits[0].n,
   };
 }
 
