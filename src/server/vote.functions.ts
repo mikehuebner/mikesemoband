@@ -139,6 +139,9 @@ export const demoFn = createServerFn({ method: 'POST' })
     if (!import.meta.env.DEV) throw new Error('Demo only.');
     sameOrigin();
     const { action } = data;
+    // Voting is off for new shows, so pretending a time or a crowd switches it on first.
+    if (action !== 'clear' && action !== 'reset' && action !== 'real')
+      await changeShow(data.eventId, { kind: 'voteOn', on: true });
     if (action === 'clear' || action === 'crowd' || action === 'reset')
       return demoAction(data.eventId, device(), action);
     if (action === 'real') return setCookie(DEMO_NOW, '', { path: '/', maxAge: 0 });
@@ -177,6 +180,7 @@ export const changeShowFn = createServerFn({ method: 'POST' })
     else if (c.kind === 'setTime')
       change = { kind: 'setTime', setTime: c.setTime === null ? null : text(c.setTime, 19) };
     else if (c.kind === 'close' && typeof c.closed === 'boolean') change = { kind: 'close', closed: c.closed };
+    else if (c.kind === 'voteOn' && typeof c.on === 'boolean') change = { kind: 'voteOn', on: c.on };
     else throw new Error('Malformed request.');
     return { eventId: eventId(o.eventId), change };
   })

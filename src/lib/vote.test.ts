@@ -46,7 +46,7 @@ test('localDay is the Pacific date, not the UTC one', () => {
 });
 
 // The real first show: Sunset Tavern, 3pm.
-const show = { startsAt: '2027-01-09T15:00:00' };
+const show = { startsAt: '2027-01-09T15:00:00', voteOn: true };
 
 test('window: opens 24 h before the show, closes an hour in, or 30 min before a saved set time', () => {
   const { opensAt, closesAt } = voteWindow(show);
@@ -70,6 +70,13 @@ test('voteState walks early → open → closed → over', () => {
 
 test('the Close button closes voting early', () => {
   assert.equal(voteState({ ...show, closedAt: '2027-01-09T20:00:00Z' }, at('2027-01-09T21:00:00Z')), 'closed');
+});
+
+test('a show with voting switched off never opens, but still ends', () => {
+  const off = { ...show, voteOn: false };
+  assert.equal(voteState(off, at('2027-01-08T22:59:59Z')), 'off');
+  assert.equal(voteState(off, at('2027-01-09T20:00:00Z')), 'off');
+  assert.equal(voteState(off, at('2027-01-10T08:00:00Z')), 'over');
 });
 
 test("pickShow: today's show, else the next one", () => {

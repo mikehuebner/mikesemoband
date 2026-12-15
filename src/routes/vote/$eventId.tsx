@@ -64,7 +64,10 @@ function VotePage() {
         <p className="mb-2 font-display text-lg">
           {show.venue} • {formatWhen(localToDate(show.startsAt))}
         </p>
-        <SectionHeading className="mb-6">Pick the song we play</SectionHeading>
+        {/* With no vote, the suggest box right below is all there is, so the heading just says so. */}
+        <SectionHeading className="mb-6">
+          {state === 'off' ? 'No vote at this show' : 'Pick the song we play'}
+        </SectionHeading>
 
         {state === 'early' && (
           <div className={cn(STICKER, 'mb-8', tilts[1])}>

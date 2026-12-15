@@ -120,8 +120,10 @@ function ShowDashboard() {
           <Setlist data={data} />
         </Tabs.Panel>
         <Tabs.Panel value="vote" keepMounted>
-          <VoteWindow data={data} />
-          {/* Once anyone votes, the ballot can't change, so the results take its place. */}
+          <VoteSwitch data={data} />
+          {data.voteOn && <VoteWindow data={data} />}
+          {/* Once anyone votes, the ballot can't change, so the results take its place. They
+              stay up even if voting is switched off afterwards. */}
           {data.votes ? (
             <section className="mb-8">
               <h2 className="mb-1 font-display text-2xl">Votes</h2>
@@ -132,7 +134,7 @@ function ShowDashboard() {
               <Results data={data} />
             </section>
           ) : (
-            <SongPicker data={data} />
+            data.voteOn && <SongPicker data={data} />
           )}
         </Tabs.Panel>
       </Tabs.Root>
@@ -142,6 +144,28 @@ function ShowDashboard() {
 
 const TAB =
   'py-2 text-center font-display text-lg sm:text-xl data-active:on-highlighter not-data-active:hover:bg-muted';
+
+// Whether fans get a vote at this show at all. Off by default. Switching it on fills the ballot
+// with random songs not in the setlist, and adds the fan pick to the setlist.
+function VoteSwitch({ data }: { data: Data }) {
+  const { change, busy, error } = useChange(data.show.id);
+  const over = data.state === 'over';
+  return (
+    <section className="mb-8">
+      <div className={cn(PANEL, 'p-2')}>
+        <SwitchRow
+          on={data.voteOn}
+          disabled={busy || over}
+          note={data.voteOn || over ? undefined : 'Fans who scan only get the suggest-a-song box.'}
+          onClick={() => change({ kind: 'voteOn', on: !data.voteOn })}
+        >
+          <span className="font-display text-xl">Fan vote at this show</span>
+        </SwitchRow>
+      </div>
+      <ErrorLine text={error} alert />
+    </section>
+  );
+}
 
 // The set time sits here, not with the setlist, because all it changes is when voting closes.
 function VoteWindow({ data }: { data: Data }) {
@@ -407,7 +431,8 @@ function Setlist({ data }: { data: Data }) {
   const songs = [...data.songs, ...data.setlist.filter((s) => s.id !== FAN_PICK && !listed.has(s.id))];
   const titles = new Map([[FAN_PICK, fanPickTitle(data)], ...songs.map((s): [number, string] => [s.id, s.title])]);
   const note = (id: number) => (onBallot.has(id) ? 'On the ballot' : undefined);
-  const rest = [FAN_PICK, ...songs.map((s) => s.id)].filter((id) => !order.includes(id));
+  // No fan pick to offer when there's no vote.
+  const rest = [...(data.voteOn ? [FAN_PICK] : []), ...songs.map((s) => s.id)].filter((id) => !order.includes(id));
 
   const save = async (songIds: number[]) => {
     setOrder(songIds);

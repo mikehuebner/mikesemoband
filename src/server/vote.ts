@@ -30,6 +30,7 @@ type ShowRow = {
   setlist: string | null;
   set_time: string | null;
   closed_at: string | null;
+  vote_on: number;
 };
 export type Show = {
   id: string;
@@ -40,6 +41,7 @@ export type Show = {
   setlist: number[];
   setTime: string | null;
   closedAt: string | null;
+  voteOn: boolean;
 };
 export type Song = { id: number; title: string; active: boolean };
 
@@ -53,6 +55,7 @@ const toShow = (r: ShowRow): Show => ({
   setlist: r.setlist ? (JSON.parse(r.setlist) as number[]) : [FAN_PICK],
   setTime: r.set_time,
   closedAt: r.closed_at,
+  voteOn: !!r.vote_on,
 });
 
 // Times sent to the page: ISO strings, so they survive the trip as JSON.
@@ -136,18 +139,23 @@ async function songsById(ids: number[]) {
   return ids.flatMap((id) => results.find((s) => s.id === id) ?? []);
 }
 
-// The songs on the ballot. Once voting opens, a show nobody picked songs for gets
-// MAX_SONGS at random (the band forgot, the fans still get a vote). Setlist songs are skipped
-// unless that would leave too few for a vote.
+// Puts MAX_SONGS random songs on an empty ballot. Setlist songs are skipped unless that would
+// leave too few for a vote. Only fills an empty ballot, so two calls at once can't each pick a
+// different one.
+async function fillBallot(show: Show) {
+  const active = await activeSongs();
+  const offered = active.filter((s) => !show.setlist.includes(s.id));
+  const picks = randomPicks(offered.length >= 2 ? offered : active, MAX_SONGS).map((s) => s.id);
+  await env.SHOWS_DB.prepare('UPDATE shows SET song_ids = ? WHERE id = ? AND song_ids IS NULL')
+    .bind(JSON.stringify(picks), show.id)
+    .run();
+}
+
+// The songs on the ballot. Switching voting on fills it, but a show switched on before that
+// (or wiped by the demo bar) still gets random songs once voting opens.
 async function ballot(show: Show, state: VoteState) {
   if (!show.songIds && state !== 'early') {
-    const active = await activeSongs();
-    const offered = active.filter((s) => !show.setlist.includes(s.id));
-    const picks = randomPicks(offered.length >= 2 ? offered : active, MAX_SONGS).map((s) => s.id);
-    // Only fills an empty ballot, so two fans arriving at once can't each pick a different one.
-    await env.SHOWS_DB.prepare('UPDATE shows SET song_ids = ? WHERE id = ? AND song_ids IS NULL')
-      .bind(JSON.stringify(picks), show.id)
-      .run();
+    await fillBallot(show);
     const fresh = await env.SHOWS_DB.prepare('SELECT song_ids FROM shows WHERE id = ?')
       .bind(show.id)
       .first<string>('song_ids');
@@ -181,12 +189,13 @@ async function hasVoted(showId: string, device: string) {
 // keep the shows table fresh. Only the timing columns, to keep it cheap.
 export async function openVote(now: Date, device?: string) {
   const { results } = await env.SHOWS_DB.prepare(
-    'SELECT id, venue, starts_at, set_time, closed_at FROM shows WHERE starts_at >= ? ORDER BY starts_at',
+    'SELECT id, venue, starts_at, set_time, closed_at FROM shows WHERE starts_at >= ? AND vote_on = 1 ORDER BY starts_at',
   )
     .bind(localDay(now))
     .all<Pick<ShowRow, 'id' | 'venue' | 'starts_at' | 'set_time' | 'closed_at'>>();
   const show = results.find(
-    (r) => voteState({ startsAt: r.starts_at, setTime: r.set_time, closedAt: r.closed_at }, now) === 'open',
+    (r) =>
+      voteState({ startsAt: r.starts_at, setTime: r.set_time, closedAt: r.closed_at, voteOn: true }, now) === 'open',
   );
   if (!show) return null;
   const voted = device ? await hasVoted(show.id, device) : false;
@@ -238,6 +247,7 @@ export async function castVote(
   const show = await getShow(eventId);
   if (!show) return { ok: false, error: "We couldn't find that show." };
   const state = voteState(show, now);
+  if (state === 'off') return { ok: false, error: "There's no vote at this show." };
   if (state !== 'open') return { ok: false, error: "Sorry! You've missed your window." };
   if (!(await ballot(show, state)).some((s) => s.id === songId))
     return { ok: false, error: "That song isn't on tonight's list." };
@@ -354,13 +364,19 @@ export async function backstageShow(eventId: string, now: Date) {
     show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city, setTime: show.setTime },
     ...windowOf(show),
     state: voteState(show, now),
+    voteOn: show.voteOn,
     closedByBand: !!show.closedAt,
     picked: !!show.songIds,
     results: ballotSongs
       .map((s) => ({ ...s, votes: tally.find((t) => t.song_id === s.id)?.n ?? 0 }))
       .sort((a, b) => b.votes - a.votes),
     // The fan pick keeps its place in the band's order; the page draws that row its own way.
-    setlist: show.setlist.flatMap((id) => (id === FAN_PICK ? [{ id, title: 'Fan pick' }] : (byId.get(id) ?? []))),
+    // With voting off it's hidden. Switching back on keeps its old spot, unless the setlist was
+    // edited meanwhile; then it goes at the end.
+    setlist: show.setlist.flatMap((id) => {
+      if (id !== FAN_PICK) return byId.get(id) ?? [];
+      return show.voteOn ? [{ id, title: 'Fan pick' }] : [];
+    }),
     songs,
     votes,
     // count(*) always returns one row.
@@ -375,7 +391,8 @@ export type ShowChange =
   | { kind: 'songs'; songIds: number[] }
   | { kind: 'setlist'; songIds: number[] }
   | { kind: 'setTime'; setTime: string | null }
-  | { kind: 'close'; closed: boolean };
+  | { kind: 'close'; closed: boolean }
+  | { kind: 'voteOn'; on: boolean };
 
 export async function changeShow(eventId: string, change: ShowChange): Promise<Result> {
   const show = await getShow(eventId);
@@ -393,7 +410,9 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
   } else if (change.kind === 'setlist') {
     // Allowed any time, even during voting: it's only what the band plays anyway.
     const active = await activeSongs();
-    const ids = [...new Set(change.songIds)].filter((id) => id === FAN_PICK || active.some((s) => s.id === id));
+    const ids = [...new Set(change.songIds)].filter(
+      (id) => (id === FAN_PICK && show.voteOn) || active.some((s) => s.id === id),
+    );
     if (ids.length > MAX_SETLIST) return { ok: false, error: `A setlist can have up to ${MAX_SETLIST} songs.` };
     // Saved even when empty: NULL would bring the fan pick back.
     await set('setlist', JSON.stringify(ids));
@@ -406,6 +425,16 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
       }
     }
     await set('set_time', change.setTime);
+  } else if (change.kind === 'voteOn') {
+    await env.SHOWS_DB.prepare('UPDATE shows SET vote_on = ? WHERE id = ?')
+      .bind(change.on ? 1 : 0, show.id)
+      .run();
+    if (change.on) {
+      // The fan pick may have dropped out of a setlist edited while voting was off.
+      if (!show.setlist.includes(FAN_PICK)) await set('setlist', JSON.stringify([...show.setlist, FAN_PICK]));
+      // A ballot straight away, so the band can look it over and swap songs before it opens.
+      if (!show.songIds) await fillBallot(show);
+    }
   } else {
     await set('closed_at', change.closed ? new Date().toISOString() : null);
   }

@@ -14,10 +14,11 @@ export const FAN_PICK = 0;
 export const MAX_SUGGESTION = 120;
 export const TURNSTILE_VOTE = 'vote';
 
-// The four things a fan can see after scanning.
-export type VoteState = 'early' | 'open' | 'closed' | 'over';
+// The things a fan can see after scanning. 'off': the band hasn't switched voting on for this show.
+export type VoteState = 'off' | 'early' | 'open' | 'closed' | 'over';
 // How backstage names them.
 export const STATE_LABEL: Record<VoteState, string> = {
+  off: 'No vote',
   early: 'Not open yet',
   open: 'Voting open',
   closed: 'Voting closed',
@@ -69,8 +70,9 @@ export function voteWindow({ startsAt, setTime }: ShowTimes) {
   };
 }
 
-export function voteState(show: ShowTimes, now: Date): VoteState {
+export function voteState(show: ShowTimes & { voteOn: boolean }, now: Date): VoteState {
   if (localDay(now) > show.startsAt.slice(0, 10)) return 'over';
+  if (!show.voteOn) return 'off';
   const { opensAt, closesAt } = voteWindow(show);
   if (show.closedAt || now >= closesAt) return 'closed';
   if (now < opensAt) return 'early';

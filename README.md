@@ -62,6 +62,8 @@ Apply `migrations/0006_videos.sql` with the same `cf d1 migrations apply` comman
 
 Songs, shows and their setlists, votes, suggestions and visits live in their own D1 database, `mikesemoband-shows` (`SHOWS_DB` in `cloudflare.config.ts`), apart from booking messages. To set it up, create the database, put its ID in `cloudflare.config.ts`, then run `pnpm exec cf d1 migrations apply <shows-database-id> --dir migrations-shows` (add `--local` for `pnpm dev`). Without `--dir` the command applies the messages migrations instead. `migrations/0002_vote.sql` and `0004_songs.sql` are from before the move and stay so the messages database's migration history still matches.
 
+Voting is switched on per show, on its Fan vote tab in backstage, and is off for new shows. Apply `migrations-shows/0003_vote_on.sql` with the command above before this code reaches `main`. Until then no show can open a vote and the vote check behind the site's Vote links fails.
+
 ## Deploys
 
 Every push to `main` runs lint, typecheck and tests, then deploys to new.mikesemoband.com (`.github/workflows/deploy.yml`). You can also redeploy by hand from the Actions tab. Worker secrets are set once and survive deploys.
