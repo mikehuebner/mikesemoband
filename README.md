@@ -52,6 +52,12 @@ Before the first deploy:
 
 To try it locally, run `pnpm exec cf d1 migrations apply <database-id> --local`. Backstage is open in `pnpm dev`, and local R2 and Images work without an account.
 
+## Videos
+
+The YouTube videos next to the shows on the home page are edited at `/backstage/videos`: paste a link, add a caption, reorder or remove. Only the video ID and caption are saved, in the messages database. The home page shows each video's thumbnail and loads YouTube's player only when someone presses play, so videos don't slow the page. With no videos it shows two placeholders.
+
+Apply `migrations/0006_videos.sql` with the same `cf d1 migrations apply` command as above before this code reaches `main`. Until then the home page shows the placeholders and the Videos tab fails to load.
+
 ## Show-night vote
 
 Songs, shows and their setlists, votes, suggestions and visits live in their own D1 database, `mikesemoband-shows` (`SHOWS_DB` in `cloudflare.config.ts`), apart from booking messages. To set it up, create the database, put its ID in `cloudflare.config.ts`, then run `pnpm exec cf d1 migrations apply <shows-database-id> --dir migrations-shows` (add `--local` for `pnpm dev`). Without `--dir` the command applies the messages migrations instead. `migrations/0002_vote.sql` and `0004_songs.sql` are from before the move and stay so the messages database's migration history still matches.

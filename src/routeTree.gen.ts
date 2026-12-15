@@ -18,6 +18,7 @@ import { Route as BackstageFansRouteImport } from './routes/backstage/fans'
 import { Route as BackstageMembersRouteImport } from './routes/backstage/members'
 import { Route as BackstagePhotosRouteImport } from './routes/backstage/photos'
 import { Route as BackstageSongsRouteImport } from './routes/backstage/songs'
+import { Route as BackstageVideosRouteImport } from './routes/backstage/videos'
 import { Route as ImgIdRouteImport } from './routes/img/$id'
 import { Route as VoteIndexRouteImport } from './routes/vote/index'
 import { Route as VoteEventIdRouteImport } from './routes/vote/$eventId'
@@ -67,6 +68,11 @@ const BackstageSongsRoute = BackstageSongsRouteImport.update({
   path: '/backstage/songs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BackstageVideosRoute = BackstageVideosRouteImport.update({
+  id: '/backstage/videos',
+  path: '/backstage/videos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ImgIdRoute = ImgIdRouteImport.update({
   id: '/img/$id',
   path: '/img/$id',
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/backstage/members': typeof BackstageMembersRoute
   '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/backstage/videos': typeof BackstageVideosRoute
   '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage/': typeof BackstageIndexRoute
@@ -106,6 +113,7 @@ export interface FileRoutesByTo {
   '/backstage/members': typeof BackstageMembersRoute
   '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/backstage/videos': typeof BackstageVideosRoute
   '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage': typeof BackstageIndexRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/backstage/members': typeof BackstageMembersRoute
   '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/backstage/videos': typeof BackstageVideosRoute
   '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
   '/backstage/': typeof BackstageIndexRoute
@@ -137,6 +146,7 @@ export interface FileRouteTypes {
     | '/backstage/members'
     | '/backstage/photos'
     | '/backstage/songs'
+    | '/backstage/videos'
     | '/img/$id'
     | '/vote/$eventId'
     | '/backstage/'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/backstage/members'
     | '/backstage/photos'
     | '/backstage/songs'
+    | '/backstage/videos'
     | '/img/$id'
     | '/vote/$eventId'
     | '/backstage'
@@ -165,6 +176,7 @@ export interface FileRouteTypes {
     | '/backstage/members'
     | '/backstage/photos'
     | '/backstage/songs'
+    | '/backstage/videos'
     | '/img/$id'
     | '/vote/$eventId'
     | '/backstage/'
@@ -180,6 +192,7 @@ export interface RootRouteChildren {
   BackstageMembersRoute: typeof BackstageMembersRoute
   BackstagePhotosRoute: typeof BackstagePhotosRoute
   BackstageSongsRoute: typeof BackstageSongsRoute
+  BackstageVideosRoute: typeof BackstageVideosRoute
   ImgIdRoute: typeof ImgIdRoute
   VoteEventIdRoute: typeof VoteEventIdRoute
   BackstageIndexRoute: typeof BackstageIndexRoute
@@ -251,6 +264,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BackstageSongsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/backstage/videos': {
+      id: '/backstage/videos'
+      path: '/backstage/videos'
+      fullPath: '/backstage/videos'
+      preLoaderRoute: typeof BackstageVideosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/img/$id': {
       id: '/img/$id'
       path: '/img/$id'
@@ -284,6 +304,7 @@ const rootRouteChildren: RootRouteChildren = {
   BackstageMembersRoute: BackstageMembersRoute,
   BackstagePhotosRoute: BackstagePhotosRoute,
   BackstageSongsRoute: BackstageSongsRoute,
+  BackstageVideosRoute: BackstageVideosRoute,
   ImgIdRoute: ImgIdRoute,
   VoteEventIdRoute: VoteEventIdRoute,
   BackstageIndexRoute: BackstageIndexRoute,

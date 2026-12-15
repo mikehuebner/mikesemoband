@@ -15,6 +15,7 @@ const TABS = [
   { tab: 'fans', to: '/backstage/fans', label: 'Fans' },
   { tab: 'photos', to: '/backstage/photos', label: 'Photos' },
   { tab: 'members', to: '/backstage/members', label: 'Members' },
+  { tab: 'videos', to: '/backstage/videos', label: 'Videos' },
 ] as const;
 
 // Every backstage page sits under one of the tabs; a single show counts as Shows.
@@ -25,7 +26,7 @@ export function BackstagePage({ tab, children }: { tab: (typeof TABS)[number]['t
         <h1 className="mb-4 font-display text-4xl">
           <span className="highlight">Backstage</span>
         </h1>
-        <nav className="mb-8 grid grid-cols-5 border-2 border-ink bg-card p-1">
+        <nav className="mb-8 grid grid-cols-3 border-2 border-ink bg-card p-1 sm:grid-cols-6">
           {TABS.map((t) => (
             <Link
               key={t.tab}
