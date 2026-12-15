@@ -1,9 +1,12 @@
 import { TanStackDevtools } from '@tanstack/react-devtools';
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router';
+import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-router';
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
+import { cn } from 'cn';
 
+import { SectionHeading } from '@/components/SectionHeading';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
+import { buttonVariants } from '@/components/ui/button';
 import { VoteDevtools } from '@/components/VoteDevtools';
 import { VoteSticker } from '@/components/VoteSticker';
 import { absoluteUrl } from '@/lib/head';
@@ -56,7 +59,29 @@ export const Route = createRootRoute({
     scripts: [jsonLd(musicGroup)],
   }),
   shellComponent: RootDocument,
+  notFoundComponent: NotFound,
 });
+
+// Any unknown URL, including old links from the Bandzoogle site. The server sends a 404 status
+// with it, so search engines drop the URL.
+function NotFound() {
+  return (
+    <main className="flex-1 paper">
+      <div className="mx-auto max-w-xl px-4 py-12">
+        <SectionHeading as="h1">Page not found</SectionHeading>
+        <p className="mb-6 text-lg">This page left without saying goodbye. It&apos;s not you, it&apos;s the link.</p>
+        <div className="flex flex-wrap gap-4">
+          <Link to="/" hash="shows" className={cn(buttonVariants({ size: 'lg' }), '-rotate-1')}>
+            See upcoming shows
+          </Link>
+          <Link to="/book" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'rotate-1')}>
+            Book us
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
