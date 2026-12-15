@@ -166,10 +166,7 @@ function Home() {
       <Section id="mailing-list">
         <div className="mx-auto max-w-xl -rotate-1 on-highlighter p-6 shadow-[6px_8px_0_rgba(0,0,0,.25)] sm:p-8">
           <h2 className="font-display text-3xl sm:text-4xl">psst. don&apos;t miss a show</h2>
-          <p className="mt-2">
-            Join the mailing list.{' '}
-            <span className="font-display text-sm">(we won&apos;t spam you, we&apos;re too sad to type)</span>
-          </p>
+          <p className="mt-2 font-display text-sm">(we won&apos;t spam you, we&apos;re too sad to type)</p>
           <MailingListForm />
         </div>
       </Section>
