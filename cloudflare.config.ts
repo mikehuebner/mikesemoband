@@ -7,8 +7,8 @@ export default defineConfig({
     compatibilityFlags: ['nodejs_compat'],
     entrypoint: '@tanstack/react-start/server-entry',
     observability: { enabled: true },
-    // Work-in-progress home; behind Cloudflare Access. The apex still points at Bandzoogle.
-    domains: ['new.mikesemoband.com'],
+    // www and new (the old preview host) redirect to the apex with a zone Redirect Rule.
+    domains: ['mikesemoband.com', 'www.mikesemoband.com', 'new.mikesemoband.com'],
     env: {
       // Booking form (src/server/contact.ts). Locally these come from .dev.vars.
       // Every message is saved here before the emails go out. Schema: migrations/.

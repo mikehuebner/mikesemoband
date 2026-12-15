@@ -66,4 +66,4 @@ Voting is switched on per show, on its Fan vote tab in backstage, and is off for
 
 ## Deploys
 
-Every push to `main` runs lint, typecheck and tests, then deploys to new.mikesemoband.com (`.github/workflows/deploy.yml`). You can also redeploy by hand from the Actions tab. Worker secrets are set once and survive deploys.
+Every push to `main` runs lint, typecheck and tests, then deploys to mikesemoband.com (`.github/workflows/deploy.yml`). You can also redeploy by hand from the Actions tab. Worker secrets are set once and survive deploys.

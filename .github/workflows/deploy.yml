@@ -1,6 +1,6 @@
 name: Deploy
 
-# Every push to main deploys to new.mikesemoband.com (the domain is set in cloudflare.config.ts).
+# Every push to main deploys to mikesemoband.com (the domain is set in cloudflare.config.ts).
 # Run it by hand from the Actions tab to redeploy.
 on:
   push:
