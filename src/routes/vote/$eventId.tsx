@@ -35,7 +35,7 @@ export const Route = createFileRoute('/vote/$eventId')({
   notFoundComponent: () => (
     <main className="flex-1 paper">
       <div className="mx-auto max-w-xl px-4 py-12">
-        <SectionHeading>Show not found</SectionHeading>
+        <SectionHeading as="h1">Show not found</SectionHeading>
         <Link to="/vote" className={buttonVariants({ size: 'lg' })}>
           Go to tonight’s vote
         </Link>
@@ -65,7 +65,7 @@ function VotePage() {
           {show.venue} • {formatWhen(localToDate(show.startsAt))}
         </p>
         {/* With no vote, the suggest box right below is all there is, so the heading just says so. */}
-        <SectionHeading className="mb-6">
+        <SectionHeading as="h1" className="mb-6">
           {state === 'off' ? 'No vote at this show' : 'Pick the song we play'}
         </SectionHeading>
 

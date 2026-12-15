@@ -12,7 +12,7 @@ export const Route = createFileRoute('/book')({
     pageHead({
       path: '/book',
       title: `Book ${site.name}`,
-      description: `Booking ${site.name} for a venue, emo night, private party or corporate event in the Seattle area.`,
+      description: `Book ${site.name}, a Seattle emo and pop-punk tribute band, for your venue, emo night, private party or corporate event. Seattle, Tacoma and Everett.`,
     }),
   component: Book,
 });
@@ -22,7 +22,7 @@ function Book() {
     <main className="flex-1 paper">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[3fr_2fr]">
         <div>
-          <SectionHeading>Book the band</SectionHeading>
+          <SectionHeading as="h1">Book the band</SectionHeading>
           <p className="mb-6 max-w-prose text-sm">
             You can also just email{' '}
             <a href={`mailto:${site.bookingEmail}`} className="underline underline-offset-4">

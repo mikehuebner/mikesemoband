@@ -39,10 +39,19 @@ export function RansomText({ children, className }: { children: string; classNam
   );
 }
 
-export function SectionHeading({ children, className }: { children: string; className?: string }) {
+// `as="h1"` when it's the page's title rather than a section of it.
+export function SectionHeading({
+  children,
+  className,
+  as: Heading = 'h2',
+}: {
+  children: string;
+  className?: string;
+  as?: 'h1' | 'h2';
+}) {
   return (
-    <h2 className={cn('mb-8 text-3xl sm:text-4xl', className)}>
+    <Heading className={cn('mb-8 text-3xl sm:text-4xl', className)}>
       <RansomText>{children}</RansomText>
-    </h2>
+    </Heading>
   );
 }

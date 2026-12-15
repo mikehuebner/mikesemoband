@@ -22,7 +22,7 @@ function NoShow() {
   return (
     <main className="flex-1 paper">
       <div className="mx-auto max-w-xl px-4 py-12">
-        <SectionHeading>No show right now</SectionHeading>
+        <SectionHeading as="h1">No show right now</SectionHeading>
         <p className="mb-6 text-lg">There’s nothing to vote on yet. Come back on show night!</p>
         <Link to="/" className={buttonVariants({ size: 'lg' })}>
           See upcoming shows

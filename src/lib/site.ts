@@ -5,8 +5,10 @@ const bandsintownId = '15679172';
 export const site = {
   name: "Mike's Emo Band",
   tagline: 'Tribute to emo & pop punk',
+  // Doubles as the home page's search snippet: under ~160 characters, with the bands people
+  // search for by name.
   description:
-    "Mike's Emo Band is a Seattle tribute band playing the emo and pop-punk songs you screamed along to in 2003.",
+    'A Seattle emo and pop-punk tribute band, playing the My Chemical Romance, Fall Out Boy, Paramore and Blink-182 songs you screamed along to in 2003.',
   city: 'Seattle, WA',
   // Where the site is live. Every absolute URL (link previews, canonical, JSON-LD) comes from
   // here, so it must match the host that people share. Until launch, set it to the preview host

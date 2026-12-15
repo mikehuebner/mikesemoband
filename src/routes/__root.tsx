@@ -8,23 +8,13 @@ import { VoteDevtools } from '@/components/VoteDevtools';
 import { VoteSticker } from '@/components/VoteSticker';
 import { absoluteUrl } from '@/lib/head';
 import { site } from '@/lib/site';
+import { jsonLd, musicGroup } from '@/lib/structured-data';
 import { themeScript } from '@/lib/theme';
 import { openVoteFn } from '@/server/vote.functions';
 
 import appCss from '../styles.css?url';
 
 const ogImageAlt = `${site.name}: a hand-drawn yellow lemon with the band name in black marker, on lined notebook paper with pen-drawn stars and hearts, above a highlighted tagline reading "Seattle's emo & pop-punk tribute band"`;
-
-const musicGroup = {
-  '@context': 'https://schema.org',
-  '@type': 'MusicGroup',
-  name: site.name,
-  url: site.url,
-  description: site.description,
-  genre: ['Emo', 'Pop punk'],
-  foundingLocation: { '@type': 'Place', name: site.city },
-  sameAs: Object.values(site.socials),
-};
 
 export const Route = createRootRoute({
   // Whether a show's vote is open, so the header and the vote sticker only point there while it
@@ -49,6 +39,7 @@ export const Route = createRootRoute({
       // because iMessage, WhatsApp and Discord crop differently.
       { property: 'og:site_name', content: site.name },
       { property: 'og:type', content: 'website' },
+      { property: 'og:locale', content: 'en_US' },
       { property: 'og:image', content: absoluteUrl('/og.png') },
       { property: 'og:image:type', content: 'image/png' },
       { property: 'og:image:width', content: '1200' },
@@ -62,7 +53,7 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
     ],
-    scripts: [{ type: 'application/ld+json', children: JSON.stringify(musicGroup) }],
+    scripts: [jsonLd(musicGroup)],
   }),
   shellComponent: RootDocument,
 });
