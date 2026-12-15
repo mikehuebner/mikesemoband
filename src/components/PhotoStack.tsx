@@ -25,12 +25,11 @@ const SIZES = '(min-width: 640px) 384px, 90vw';
 // Only the top few load, plus the bottom one for swiping back; the rest load as they come up.
 const LOADED = 3;
 // A drag let go of past this much of the way out flips; short of it, the card springs home.
+// Only where the card is counts, not how fast it was going, so one swipe is one photo.
 const KEEP = 0.3;
 // A trackpad never says when the fingers lift, so a swipe this far out flips right away
 // rather than waiting for the quiet that ends it.
 const TRACKPAD_TOSS = 0.5;
-// A quick flick flips however short it was, in px per ms.
-const FLING = 0.4;
 // How far a finger moves before it counts as a drag rather than a tap, and which way.
 const DRAG_START_PX = 8;
 // While a flip is still animating, a swipe can't grab a card, so it just asks for the next
@@ -61,15 +60,7 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
   const swipe = useRef({ dx: 0, started: false, live: false, done: false, quiet: 0, peak: 0, low: 0 });
   // The card under a finger or trackpad right now, how far out it is, and the drag's px per p.
   const drag = useRef<{ card: HTMLLIElement; p: number; reach: number } | null>(null);
-  const pointer = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    lastX: number;
-    t: number;
-    v: number;
-    live: boolean;
-  } | null>(null);
+  const pointer = useRef<{ id: number; x: number; y: number; live: boolean } | null>(null);
   // The click that ends a pointer drag isn't a tap on the photo.
   const dragged = useRef(false);
   const running = count > 1 && !paused && !held.hover && !held.focus;
@@ -182,10 +173,7 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
     pointer.current = null;
     if (!g.live) return;
     dragged.current = true;
-    const p = drag.current?.p ?? 0;
-    // A finger that stopped before lifting isn't flicking, however fast it went before.
-    const flung = e.timeStamp - g.t < 100 && Math.abs(g.v) > FLING && Math.sign(g.v) === Math.sign(p);
-    void endDrag(released && (Math.abs(p) > KEEP || flung));
+    void endDrag(released && Math.abs(drag.current?.p ?? 0) > KEEP);
   }
 
   // Two-finger sideways swipes on a trackpad: left for the next photo, right for the last one.
@@ -286,8 +274,7 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
           if (pointer.current?.live) return;
           dragged.current = false;
           if (!e.isPrimary || e.button !== 0) return;
-          const { clientX: x, clientY: y, timeStamp: t } = e;
-          pointer.current = { id: e.pointerId, x, y, lastX: x, t, v: 0, live: false };
+          pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY, live: false };
         }}
         onPointerMove={(e) => {
           const g = pointer.current;
@@ -311,11 +298,6 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
             g.live = true;
             e.currentTarget.setPointerCapture(e.pointerId);
           }
-          const dt = e.timeStamp - g.t;
-          // Smoothed, so one jittery event at the end doesn't decide a fling.
-          if (dt > 0) g.v = 0.7 * ((e.clientX - g.lastX) / dt) + 0.3 * g.v;
-          g.lastX = e.clientX;
-          g.t = e.timeStamp;
           moveDrag(dx);
         }}
         onPointerUp={(e) => endPointer(e, true)}
