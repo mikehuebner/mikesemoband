@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { reducedMotion } from '@/lib/motion';
 import type { Photo } from '@/server/photos';
 
-const HOLD_MS = 5000;
+const HOLD_MS = 3000;
 // Where a card sits when pulled `p` of the way out of the pile: 1 is fully out to the right,
 // -1 to the left, 0 at home. `transform` stacks on top of the card's Tailwind tilt (the `rotate`
 // property), so the tilt survives the toss.
