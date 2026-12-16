@@ -1,6 +1,7 @@
 // The booking rules both the form and the server rely on. Run: pnpm test
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+
+import { test } from 'vite-plus/test';
 
 import { validateContact, type ContactInput } from './contact.ts';
 
