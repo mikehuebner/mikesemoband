@@ -9,7 +9,7 @@ import { type DemoAction, demoFn, pickShowFn } from '@/server/vote.functions';
 // the vote sticker, the Vote link and the ballot can be checked on any day. Off goes back to
 // the real time. Uses the same pretend clock as the Demo tab on the vote page.
 export function VoteDevtools() {
-  const open = useLoaderData({ from: rootRouteId }) !== null;
+  const open = useLoaderData({ from: rootRouteId }).vote !== null;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 

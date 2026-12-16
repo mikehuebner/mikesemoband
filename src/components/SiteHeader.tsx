@@ -1,6 +1,6 @@
-import { Link, rootRouteId, useLoaderData } from '@tanstack/react-router';
+import { Link, rootRouteId, useLoaderData, useLocation } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { MenuIcon, XIcon } from 'lucide-react';
+import { IdCardLanyardIcon, MenuIcon, XIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
@@ -163,9 +163,12 @@ function useHideOnScroll() {
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
-  const vote = useLoaderData({ from: rootRouteId });
+  const { vote, band } = useLoaderData({ from: rootRouteId });
+  const { pathname } = useLocation();
   const header = useHideOnScroll();
   const items = nav.filter((item) => item.label !== 'Vote' || vote);
+  // Band members signed in to backstage get a way back there from anywhere else on the site.
+  const backstage = band && !pathname.startsWith('/backstage');
 
   return (
     <header
@@ -213,7 +216,18 @@ export function SiteHeader() {
           </Link>
         </nav>
 
-        <ThemeToggle className="-mr-2 ml-auto md:mr-0 md:ml-0" />
+        {backstage && (
+          // Just the lanyard below lg: next to the nav links the word would wrap the site name.
+          <Link
+            to="/backstage"
+            className={cn(buttonVariants({ variant: 'outline' }), 'ml-auto max-lg:w-8 max-lg:px-0 md:ml-0')}
+          >
+            <IdCardLanyardIcon />
+            <span className="max-lg:sr-only">Backstage</span>
+          </Link>
+        )}
+
+        <ThemeToggle className={cn('-mr-2 md:mr-0 md:ml-0', !backstage && 'ml-auto')} />
 
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger

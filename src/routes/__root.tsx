@@ -15,7 +15,7 @@ import { absoluteUrl } from '@/lib/head';
 import { site } from '@/lib/site';
 import { jsonLd, musicGroup } from '@/lib/structured-data';
 import { themeScript } from '@/lib/theme';
-import { openVoteFn } from '@/server/vote.functions';
+import { siteStatusFn } from '@/server/vote.functions';
 
 import appCss from '../styles.css?url';
 
@@ -23,12 +23,13 @@ const ogImageAlt = `${site.name}: a hand-drawn yellow lemon with the band name i
 
 export const Route = createRootRoute({
   // Whether a show's vote is open, so the header and the vote sticker only point there while it
-  // is. Checked at most once a minute while browsing. It runs on every page, so if the check
-  // fails the site still loads, just without the vote links.
+  // is, and whether a band member is signed in, so the header can link back to backstage.
+  // Checked at most once a minute while browsing. It runs on every page, so if a check fails
+  // the site still loads, just without those links.
   loader: () =>
-    openVoteFn().catch((error: unknown) => {
-      console.error('vote check failed', error);
-      return null;
+    siteStatusFn().catch((error: unknown) => {
+      console.error('site status check failed', error);
+      return { vote: null, band: false };
     }),
   staleTime: 60_000,
   head: () => ({

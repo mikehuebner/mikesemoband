@@ -68,7 +68,22 @@ const obj = (d: unknown) => {
 
 export const pickShowFn = createServerFn({ method: 'GET' }).handler(() => pickShowId(now()));
 
-export const openVoteFn = createServerFn({ method: 'GET' }).handler(() => openVote(now(), knownDevice()));
+// What every page's header needs: the show whose vote is open, if any, and whether a band
+// member is signed in to backstage. Fans have no Access cookie, so for them the band check
+// answers no without verifying any token. A failed vote check only hides the vote links.
+export const siteStatusFn = createServerFn({ method: 'GET' }).handler(async () => {
+  const [vote, isBand] = await Promise.all([
+    openVote(now(), knownDevice()).catch((error: unknown) => {
+      console.error('vote check failed', error);
+      return null;
+    }),
+    band().then(
+      () => true,
+      () => false,
+    ),
+  ]);
+  return { vote, band: isBand };
+});
 
 export const fanPageFn = createServerFn({ method: 'GET' })
   .validator((d: unknown) => {

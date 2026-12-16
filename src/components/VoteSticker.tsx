@@ -12,7 +12,7 @@ import { useFloat } from '@/lib/list-motion';
 // instead of asking again. Not on the vote page itself or backstage. Closing it lasts until
 // the page is reloaded.
 export function VoteSticker() {
-  const vote = useLoaderData({ from: rootRouteId });
+  const { vote } = useLoaderData({ from: rootRouteId });
   const { pathname } = useLocation();
   const [closed, setClosed] = useState(false);
   const float = useFloat();
