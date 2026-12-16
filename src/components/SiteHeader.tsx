@@ -1,7 +1,7 @@
 import { Link, rootRouteId, useLoaderData } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { MenuIcon, XIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { Logo } from '@/components/Logo';
@@ -107,13 +107,74 @@ function NavProp({ prop, pen }: Pick<(typeof nav)[number], 'prop' | 'pen'>) {
 // Four wavelengths repeated twice, so sliding it left by half loops cleanly.
 const squiggle = `M0 4 q5 -3.5 10 0${' t10 0'.repeat(15)}`;
 
+const TOUCH = '(hover: none) and (pointer: coarse)';
+// Pixels of scroll in one direction before the header reacts, so a resting thumb doesn't flicker it.
+const JITTER = 8;
+
+// On phones the header slides away while you scroll down, to give the page the room back,
+// and returns on any scroll up. Mouse and trackpad screens keep it pinned.
+function useHideOnScroll() {
+  const ref = useRef<HTMLElement>(null);
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    const media = matchMedia(TOUCH);
+    let last = scrollY;
+
+    const onScroll = () => {
+      const header = ref.current;
+      if (!header) return;
+      // Clamped so iOS rubber-banding past either end doesn't count as a change of direction.
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const y = Math.min(Math.max(scrollY, 0), max);
+      // Near the top there's nothing to make room for, and a keyboard-focused link must stay on
+      // screen. Plain focus isn't enough: the menu button keeps it after a tap closes the menu.
+      if (y < header.offsetHeight || header.querySelector(':focus-visible')) {
+        last = y;
+        setHidden(false);
+        return;
+      }
+      if (Math.abs(y - last) < JITTER) return;
+      setHidden(y > last);
+      last = y;
+    };
+
+    const listen = () => {
+      if (media.matches) addEventListener('scroll', onScroll, { passive: true });
+    };
+    // A tablet gaining a mouse (or losing one) switches behaviour without a reload.
+    const onChange = () => {
+      removeEventListener('scroll', onScroll);
+      setHidden(false);
+      last = scrollY;
+      listen();
+    };
+
+    listen();
+    media.addEventListener('change', onChange);
+    return () => {
+      media.removeEventListener('change', onChange);
+      removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  return { ref, hidden, show: () => setHidden(false) };
+}
+
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const vote = useLoaderData({ from: rootRouteId });
   const items = nav.filter((item) => item.label !== 'Vote' || vote);
+  const header = useHideOnScroll();
 
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-ink bg-background/95 backdrop-blur">
+    <header
+      ref={header.ref}
+      // Tabbing (or a screen reader) into a tucked-away header brings it straight back.
+      onFocus={header.show}
+      data-hidden={header.hidden || undefined}
+      className="sticky top-0 z-40 border-b-2 border-ink bg-background/95 backdrop-blur data-hidden:-translate-y-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
+    >
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
         <Link to="/" className="font-display text-xl">
           {site.name}
