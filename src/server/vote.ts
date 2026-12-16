@@ -6,6 +6,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 import { site } from '@/lib/site';
 import {
+  ballotLocked,
   FAN_PICK,
   localDay,
   localToDate,
@@ -251,15 +252,21 @@ export async function castVote(
   const state = voteState(show, now);
   if (state === 'off') return { ok: false, error: "There's no vote at this show." };
   if (state !== 'open') return { ok: false, error: "Sorry! You've missed your window." };
-  if (!(await ballot(show, state)).some((s) => s.id === songId))
-    return { ok: false, error: "That song isn't on tonight's list." };
+  // Most likely the band swapped it out since this phone loaded the page.
+  const changed: Result = { ok: false, error: 'The band just changed the list. Pick again!' };
+  if (!(await ballot(show, state)).some((s) => s.id === songId)) return changed;
+  // Checked again in the insert itself, in case a ballot save lands in between: a vote for a
+  // song just taken off would count nowhere and still use up this phone's vote.
   const { meta } = await env.SHOWS_DB.prepare(
-    'INSERT OR IGNORE INTO votes (show_id, device, song_id, source) VALUES (?, ?, ?, ?)',
+    `INSERT OR IGNORE INTO votes (show_id, device, song_id, source)
+     SELECT ?1, ?2, ?3, ?4 WHERE EXISTS
+       (SELECT 1 FROM shows, json_each(shows.song_ids) WHERE shows.id = ?1 AND json_each.value = ?3)`,
   )
     .bind(show.id, device, songId, source)
     .run();
-  if (!meta.changes) return { ok: false, error: 'This phone already voted for this show.' };
-  return { ok: true };
+  if (meta.changes) return { ok: true };
+  if (await hasVoted(show.id, device)) return { ok: false, error: 'This phone already voted for this show.' };
+  return changed;
 }
 
 // Never counted as a vote. One per phone per show; a new one replaces the old.
@@ -360,7 +367,11 @@ export async function backstageShow(eventId: string, now: Date) {
     bind<{ song_id: number; n: number }>('SELECT song_id, count(*) AS n FROM votes WHERE show_id = ? GROUP BY song_id'),
     bind<{ n: number }>('SELECT count(*) AS n FROM visits WHERE show_id = ?'),
   ]);
-  const votes = tally.reduce((n, t) => n + t.n, 0);
+  // In the band's order, so new votes can't reshuffle the ballot while it's being edited.
+  const ballotNow = ballotSongs.map((s) => ({ ...s, votes: tally.find((t) => t.song_id === s.id)?.n ?? 0 }));
+  const results = [...ballotNow].sort((a, b) => b.votes - a.votes);
+  // Counted from the ballot, so the shares add up even if a vote landed on a song just taken off.
+  const votes = results.reduce((n, s) => n + s.votes, 0);
   const byId = new Map(setlist.map((s) => [s.id, s]));
   return {
     show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city, voteEnds: show.voteEnds },
@@ -368,10 +379,11 @@ export async function backstageShow(eventId: string, now: Date) {
     state: voteState(show, now),
     voteOn: show.voteOn,
     closedByBand: !!show.closedAt,
+    ballotLocked: ballotLocked(show, now),
     picked: !!show.songIds,
-    results: ballotSongs
-      .map((s) => ({ ...s, votes: tally.find((t) => t.song_id === s.id)?.n ?? 0 }))
-      .sort((a, b) => b.votes - a.votes),
+    ballot: ballotNow,
+    // Most votes first.
+    results,
     // The fan pick keeps its place in the band's order; the page draws that row its own way.
     // With voting off it's hidden. Switching back on keeps its old spot, unless the setlist was
     // edited meanwhile; then it goes at the end.
@@ -396,19 +408,28 @@ export type ShowChange =
   | { kind: 'close'; closed: boolean }
   | { kind: 'voteOn'; on: boolean };
 
-export async function changeShow(eventId: string, change: ShowChange): Promise<Result> {
+export async function changeShow(eventId: string, change: ShowChange, now: Date): Promise<Result> {
   const show = await getShow(eventId);
   if (!show) return { ok: false, error: "We couldn't find that show." };
   const set = (sql: string, value: string | null) =>
     env.SHOWS_DB.prepare(`UPDATE shows SET ${sql} = ? WHERE id = ?`).bind(value, show.id).run();
 
   if (change.kind === 'songs') {
-    const voted = await env.SHOWS_DB.prepare('SELECT 1 FROM votes WHERE show_id = ? LIMIT 1').bind(show.id).first();
-    if (voted) return { ok: false, error: "Fans have already voted, so the list can't change." };
+    // Allowed mid-vote. Votes for a song taken off are cleared, so those phones can vote again;
+    // added songs start at 0. Kept ballot songs stay on even if hidden since.
+    if (ballotLocked(show, now)) return { ok: false, error: 'Voting’s over, so the ballot can’t change now.' };
     const active = await activeSongs();
-    const ids = [...new Set(change.songIds)].filter((id) => active.some((s) => s.id === id));
+    const ids = [...new Set(change.songIds)].filter(
+      (id) => active.some((s) => s.id === id) || show.songIds?.includes(id),
+    );
     if (ids.length < 2 || ids.length > MAX_SONGS) return { ok: false, error: `Pick 2 to ${MAX_SONGS} songs.` };
-    await set('song_ids', JSON.stringify(ids));
+    const json = JSON.stringify(ids);
+    await env.SHOWS_DB.batch([
+      env.SHOWS_DB.prepare('UPDATE shows SET song_ids = ? WHERE id = ?').bind(json, show.id),
+      env.SHOWS_DB.prepare(
+        'DELETE FROM votes WHERE show_id = ? AND song_id NOT IN (SELECT value FROM json_each(?))',
+      ).bind(show.id, json),
+    ]);
   } else if (change.kind === 'setlist') {
     // Allowed any time, even during voting: it's only what the band plays anyway.
     const active = await activeSongs();

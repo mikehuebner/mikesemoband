@@ -1,5 +1,5 @@
 // One show, for the band, in two tabs: the setlist, and the fan vote (when it runs, the ballot,
-// then the results). Made for a phone. Nothing refreshes on its own; tap Refresh.
+// and the results). Made for a phone. While voting's open it updates itself; otherwise tap Refresh.
 import { Tabs } from '@base-ui/react/tabs';
 import {
   closestCenter,
@@ -22,8 +22,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { Check, GripVertical } from 'lucide-react';
-import { AnimatePresence, motion, useIsPresent } from 'motion/react';
-import { useState } from 'react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import { useEffect, useState } from 'react';
 
 import { BackstagePage, noindex, PANEL, StateBadge } from '@/components/Backstage';
 import { ErrorLine } from '@/components/ErrorLine';
@@ -31,6 +31,7 @@ import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { HOVER_WASH, useCollapse, useFloat, usePress } from '@/lib/list-motion';
+import { SPRING } from '@/lib/motion';
 import { FAN_PICK, formatTime, formatWhen, localDateTime, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
 import type { ShowChange } from '@/server/vote';
 import { backstageShowFn, changeShowFn } from '@/server/vote.functions';
@@ -40,16 +41,28 @@ type Tab = 'setlist' | 'vote';
 export const Route = createFileRoute('/backstage/$eventId')({
   // The open tab is in the address, so Back and a reload keep it.
   validateSearch: (s: Record<string, unknown>): { tab?: Tab } => (s.tab === 'vote' ? { tab: 'vote' } : {}),
-  loader: async ({ params }) => {
-    const show = await backstageShowFn({ data: { eventId: params.eventId } });
+  loader: async ({ params, cause }) => {
+    const show = await backstageShowFn({ data: { eventId: params.eventId } })
+      .then((s) => s && { ...s, behind: false })
+      .catch((e: unknown) => {
+        // A reload of the page that's already up (live updates, Refresh, after a save) that
+        // fails keeps what's on screen, so a dropped signal at the venue doesn't swap the page
+        // for an error screen and throw away an unsaved edit.
+        const last = cause === 'stay' ? lastGood.get(params.eventId) : undefined;
+        if (!last) throw e;
+        return { ...last, behind: true };
+      });
     if (!show) throw notFound();
+    if (typeof window !== 'undefined') lastGood.set(params.eventId, show);
     return show;
   },
   head: () => noindex,
   component: ShowDashboard,
 });
 
-type Data = NonNullable<Awaited<ReturnType<typeof backstageShowFn>>>;
+type Data = NonNullable<Awaited<ReturnType<typeof backstageShowFn>>> & { behind: boolean };
+// Browser only: the last data each show's page got.
+const lastGood = new Map<string, Data>();
 
 // Sends one change, then reloads the page data. Resolves to whether it saved.
 function useChange(eventId: string) {
@@ -66,7 +79,7 @@ function useChange(eventId: string) {
     // Stay busy until the page has the new data, so a quick second tap can't build on old data.
     if (res.ok) {
       // If only the reload fails, the change is still saved; the page is just behind.
-      await router.invalidate().catch(() => setError('Saved, but the page didn’t update. Tap Refresh.'));
+      await router.invalidate().catch(() => setError('Saved, but the page didn’t update. Reload it.'));
     } else {
       setError(res.error);
     }
@@ -77,6 +90,8 @@ function useChange(eventId: string) {
 }
 
 const IN_SETLIST = 'Already in the setlist';
+// About 50 phones at a show, so this is plenty fresh and still cheap.
+const LIVE_EVERY_MS = 5_000;
 
 function ShowDashboard() {
   const data = Route.useLoaderData();
@@ -84,6 +99,19 @@ function ShowDashboard() {
   const navigate = Route.useNavigate();
   const router = useRouter();
   const { show, state } = data;
+  const [paused, setPaused] = useState(false);
+  const live = state === 'open' && !paused;
+
+  // While fans can vote, votes come in on their own, so the page keeps up without a tap.
+  // Skipped while the tab's in the background. Unsaved edits survive it (see useDraft), and so
+  // does a poll that fails (see the loader).
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void router.invalidate();
+    }, LIVE_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [live, router]);
 
   return (
     <BackstagePage tab="shows">
@@ -93,13 +121,36 @@ function ShowDashboard() {
           {formatWhen(localToDate(show.startsAt))} • {show.city}
         </span>
         <StateBadge state={state} />
-        <Button size="sm" variant="outline" onClick={() => router.invalidate()}>
-          Refresh
-        </Button>
+        {/* Live updates count as auto-updating content, so they get a pause (WCAG 2.2.2). */}
+        {state === 'open' ? (
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={paused ? 'Resume live updates' : 'Pause live updates'}
+            onClick={() => setPaused((p) => !p)}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'size-2 rounded-full',
+                paused ? 'bg-muted-foreground' : 'bg-destructive motion-safe:animate-pulse',
+              )}
+            />
+            {paused ? 'Paused' : 'Live'}
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" onClick={() => router.invalidate()}>
+            Refresh
+          </Button>
+        )}
         <Link to="/vote/$eventId" params={{ eventId: show.id }} className="text-sm underline underline-offset-4">
           Fan page
         </Link>
       </div>
+      {/* Always mounted, even empty, so screen readers announce it when it fills in. */}
+      <p role="status" className={cn('text-sm text-destructive', data.behind && '-mt-4 mb-6')}>
+        {data.behind && (live ? 'No connection. Still trying…' : 'No connection, so this may be out of date.')}
+      </p>
 
       <Tabs.Root
         value={tab}
@@ -122,20 +173,19 @@ function ShowDashboard() {
         <Tabs.Panel value="vote" keepMounted>
           <VoteSwitch data={data} />
           {data.voteOn && <VoteWindow data={data} />}
-          {/* Once anyone votes, the ballot can't change, so the results take its place. They
-              stay up even if voting is switched off afterwards. */}
-          {data.votes ? (
+          {/* Results stay up even if voting is switched off afterwards. */}
+          {data.votes > 0 && (
             <section className="mb-8">
               <h2 className="mb-1 font-display text-2xl">Votes</h2>
               <p className="mb-3 text-sm">
                 {data.votes} {data.votes === 1 ? 'vote' : 'votes'} from {data.visits}{' '}
-                {data.visits === 1 ? 'phone' : 'phones'} that opened the page. The ballot is locked.
+                {data.visits === 1 ? 'phone' : 'phones'} that opened the page.
               </p>
               <Results data={data} />
             </section>
-          ) : (
-            data.voteOn && <SongPicker data={data} />
           )}
+          {/* The ballot can change right up until the deadline, even with votes in. */}
+          {data.voteOn && !data.ballotLocked && <SongPicker data={data} />}
         </Tabs.Panel>
       </Tabs.Root>
     </BackstagePage>
@@ -197,7 +247,10 @@ function VoteWindow({ data }: { data: Data }) {
   );
 }
 
+// Live while voting's open: bars grow as votes land, and a song that overtakes another slides
+// past it rather than jumping.
 function Results({ data }: { data: Data }) {
+  const reduce = useReducedMotion();
   const top = Math.max(0, ...data.results.map((s) => s.votes));
   return (
     <ol className="grid gap-2">
@@ -205,11 +258,16 @@ function Results({ data }: { data: Data }) {
         const share = s.votes / data.votes;
         const winning = top > 0 && s.votes === top;
         return (
-          <li key={s.id} className={cn(PANEL, 'relative overflow-hidden p-3', winning && 'on-highlighter')}>
+          <motion.li
+            key={s.id}
+            layout={reduce ? false : 'position'}
+            transition={{ type: 'spring', ...SPRING }}
+            className={cn(PANEL, 'relative overflow-hidden p-3', winning && 'on-highlighter')}
+          >
             {!winning && (
               <span
                 aria-hidden
-                className="absolute inset-y-0 left-0 bg-highlighter/40"
+                className="absolute inset-y-0 left-0 bg-highlighter/40 transition-[width] duration-500 motion-reduce:transition-none"
                 style={{ width: `${share * 100}%` }}
               />
             )}
@@ -219,49 +277,60 @@ function Results({ data }: { data: Data }) {
                 {s.votes} <span className="text-sm">({Math.round(share * 100)}%)</span>
               </span>
             </span>
-          </li>
+          </motion.li>
         );
       })}
     </ol>
   );
 }
 
-// The ballot, before anyone votes. Picked songs sit in their own list on top, with the open
-// spots shown, so it's obvious what fans will see. Changes only count once saved.
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+// The ballot. Picked songs sit in their own list on top, with the open spots shown, so it's
+// obvious what fans will see. Changes only count once saved, and can be made mid-vote: a song
+// taken off loses its votes (those phones get to vote again), and a song put on starts at 0.
 function SongPicker({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const collapse = useCollapse();
   const float = useFloat();
-  const saved = data.results.map((s) => s.id);
-  const [chosen, setChosen, undo] = useDraft(saved);
+  const saved = data.ballot.map((s) => s.id);
+  const [chosen, setChosen, undo, overtaken] = useDraft(saved);
   // Ballot songs can have been hidden from the song list since, so look titles up in both.
-  const titles = new Map([...data.songs, ...data.results].map((s) => [s.id, s.title]));
+  const titles = new Map([...data.songs, ...data.ballot].map((s) => [s.id, s.title]));
+  const votesFor = new Map(data.ballot.map((s) => [s.id, s.votes]));
   const full = chosen.length >= MAX_SONGS;
   const dirty = chosen.join() !== saved.join();
   const inSet = new Set(data.setlist.map((s) => s.id));
   const rest = data.songs.filter((s) => !chosen.includes(s.id));
   // The band can put a setlist song on the ballot by hand, but random never does.
   const randomPool = rest.filter((s) => !inSet.has(s.id));
+  // Votes that saving would clear, for songs taken off in this edit.
+  const clearing = saved.filter((id) => !chosen.includes(id)).reduce((n, id) => n + (votesFor.get(id) ?? 0), 0);
+  // Said right by Save, so they're read before saving.
+  const warnings = [
+    { key: 'overtaken', show: overtaken, text: 'Someone else just changed the ballot. Saving replaces theirs.' },
+    { key: 'clearing', show: clearing > 0, text: `Clears ${plural(clearing, 'vote')}. Those fans can vote again.` },
+  ].filter((w) => dirty && w.show);
+  const note = (id: number) => {
+    const votes = votesFor.get(id);
+    return [votes ? plural(votes, 'vote') : '', inSet.has(id) ? IN_SETLIST : ''].filter(Boolean).join(' • ');
+  };
 
   // Rows and notes come and go with useCollapse, so nothing pops. Gaps are
   // padding inside each item (pr-1 leaves room for a row's shadow), never `gap`.
   return (
     <section className="mb-8">
-      <div className="mb-1 flex items-baseline justify-between gap-3">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl">Ballot</h2>
         <span className="font-display text-lg">
           {chosen.length} of {MAX_SONGS}
         </span>
       </div>
-      {/* While editing, the floating Save button is the reminder, so this line steps aside. */}
+      {/* Only said when it isn't plain from the list itself. */}
       <AnimatePresence initial={false}>
-        {!dirty && (
+        {!dirty && !saved.length && (
           <motion.div key="status" {...collapse}>
-            <p className="pb-3 text-sm">
-              {saved.length
-                ? 'Saved. Fans see these when voting opens.'
-                : `Nothing saved yet. Skip this and ${MAX_SONGS} get picked at random when voting opens.`}
-            </p>
+            <p className="pb-3 text-sm">Skip this and {MAX_SONGS} get picked at random when voting opens.</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -275,7 +344,7 @@ function SongPicker({ data }: { data: Data }) {
                 <SongRow
                   title={titles.get(id) ?? 'Unknown song'}
                   on
-                  note={inSet.has(id) ? IN_SETLIST : undefined}
+                  note={note(id)}
                   onClick={() => setChosen((c) => c.filter((x) => x !== id))}
                 />
               </div>
@@ -314,13 +383,6 @@ function SongPicker({ data }: { data: Data }) {
       </AnimatePresence>
 
       <h3 className="mt-6 mb-2 text-sm font-semibold tracking-wide uppercase">Not on the ballot</h3>
-      <AnimatePresence initial={false}>
-        {full && (
-          <motion.div key="full" {...collapse}>
-            <p className="pb-2 text-sm">The ballot’s full. Take a song off to swap one in.</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
       <ul>
         <AnimatePresence initial={false}>
           {rest.map((s) => (
@@ -329,7 +391,7 @@ function SongPicker({ data }: { data: Data }) {
                 <SongRow
                   title={s.title}
                   on={false}
-                  note={inSet.has(s.id) ? IN_SETLIST : undefined}
+                  note={note(s.id)}
                   disabled={full}
                   onClick={() => setChosen((c) => [...c, s.id])}
                 />
@@ -355,6 +417,17 @@ function SongPicker({ data }: { data: Data }) {
                 {error}
               </motion.p>
             )}
+            {/* Screen readers hear these from the status line below instead. */}
+            {warnings.map((w) => (
+              <motion.p
+                key={w.key}
+                aria-hidden
+                {...float}
+                className="pointer-events-auto max-w-xs border-2 border-ink bg-card px-2 py-1 text-sm shadow-[3px_3px_0_var(--ink)]"
+              >
+                {w.text}
+              </motion.p>
+            ))}
             {dirty && (
               <motion.div key="save" {...float} className="pointer-events-auto flex gap-2">
                 <Button size="lg" variant="outline" disabled={busy} onClick={undo}>
@@ -376,6 +449,10 @@ function SongPicker({ data }: { data: Data }) {
           </AnimatePresence>
         </div>
       </div>
+      {/* Stays mounted, so screen readers announce a warning when it appears. */}
+      <p role="status" className="sr-only">
+        {warnings.map((w) => w.text).join(' ')}
+      </p>
     </section>
   );
 }
@@ -393,21 +470,26 @@ function fanPickTitle({ results }: Data) {
 const dragId = (id: number) => `song-${id}`;
 
 // A local edit of a list the server owns (the setlist, the ballot). The edit shows until the
-// server's list changes, from a save or a reload; then the server's list shows again. Waiting
-// for the data, not for the save to return, matters: the router hands over new data a moment
-// after the save resolves, and dropping the edit early flashes the old list.
+// server's list matches it, or it's undone. Waiting for the data, not for the save to return,
+// matters: the router hands over new data a moment after the save resolves, and dropping the
+// edit early flashes the old list.
 function useDraft(saved: number[]) {
-  const from = saved.join();
+  const now = saved.join();
+  // `from`: the saved list when the edit started.
   const [draft, setDraft] = useState<{ ids: number[]; from: string } | null>(null);
-  if (draft && draft.from !== from) setDraft(null);
+  // Gone once the saved list matches it, which is what saving it does.
+  if (draft && draft.ids.join() === now) setDraft(null);
   const value = draft ? draft.ids : saved;
   const set = (next: number[] | ((ids: number[]) => number[])) =>
-    setDraft((d) => {
-      const current = d && d.from === from ? d.ids : saved;
-      return { ids: typeof next === 'function' ? next(current) : next, from };
-    });
+    setDraft((d) => ({
+      ids: typeof next === 'function' ? next(d ? d.ids : saved) : next,
+      from: d ? d.from : now,
+    }));
   const reset = () => setDraft(null);
-  return [value, set, reset] as const;
+  // Someone else saved this list while the edit was open (live updates bring it in). The edit
+  // is kept, so nothing typed is lost, but saving it replaces theirs.
+  const overtaken = !!draft && draft.from !== now;
+  return [value, set, reset, overtaken] as const;
 }
 
 // The songs you're playing, in order: drag the handle to move one, switch it off to drop it.

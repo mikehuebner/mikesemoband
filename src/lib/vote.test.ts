@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  ballotLocked,
   formatTime,
   localDay,
   localToDate,
@@ -80,6 +81,14 @@ test('voteState walks early → open → closed → over', () => {
 
 test('the Close button closes voting early', () => {
   assert.equal(voteState({ ...show, closedAt: '2027-01-09T20:00:00Z' }, at('2027-01-09T21:00:00Z')), 'closed');
+});
+
+test('the ballot can change until the deadline, even closed early, but not after', () => {
+  const closedEarly = { ...show, closedAt: '2027-01-09T23:30:00Z' };
+  assert.equal(ballotLocked(show, at('2027-01-09T23:59:59Z')), false); // 3:59pm, still open
+  assert.equal(ballotLocked(closedEarly, at('2027-01-09T23:45:00Z')), false); // closed early, 3:45pm
+  assert.equal(ballotLocked(closedEarly, at('2027-01-10T00:00:00Z')), true); // 4pm deadline
+  assert.equal(ballotLocked({ ...show, voteEnds: '2027-01-09T23:00' }, at('2027-01-10T08:00:00Z')), true); // next day
 });
 
 test('a show with voting switched off never opens, but still ends', () => {

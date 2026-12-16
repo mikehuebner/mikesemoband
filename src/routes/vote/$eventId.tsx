@@ -1,6 +1,6 @@
 import NumberFlow, { NumberFlowGroup } from '@number-flow/react';
 // What a fan sees after scanning the QR: vote for one of tonight's songs, or suggest one.
-// No results here, and nothing refreshes on its own.
+// No results here. Only the not-yet-open page refreshes on its own, to bring up the ballot.
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { Check, LoaderCircleIcon } from 'lucide-react';
@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { BandsintownWidget } from '@/components/BandsintownWidget';
 import { ErrorLine } from '@/components/ErrorLine';
-import { Doodle, tilts } from '@/components/Scrapbook';
+import { Doodle, Pin, tilts } from '@/components/Scrapbook';
 import { SectionHeading } from '@/components/SectionHeading';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,7 +18,7 @@ import { SPRING } from '@/lib/motion';
 import { site } from '@/lib/site';
 import { useTheme } from '@/lib/theme';
 import { useTurnstile } from '@/lib/turnstile';
-import { formatWhen, localToDate, MAX_SUGGESTION, TURNSTILE_VOTE } from '@/lib/vote';
+import { formatTime, formatWhen, localToDate, MAX_SUGGESTION, TURNSTILE_VOTE } from '@/lib/vote';
 import { demoFn, fanPageFn, suggestFn, voteFn, type DemoAction } from '@/server/vote.functions';
 
 export const Route = createFileRoute('/vote/$eventId')({
@@ -60,22 +60,19 @@ function VotePage() {
 
   return (
     <main className="flex-1 paper pb-24">
+      {state === 'early' && <OpensPoster page={page} />}
       <div className="mx-auto max-w-xl px-4 py-10">
-        <p className="mb-2 font-display text-lg">
-          {show.venue} • {formatWhen(localToDate(show.startsAt))}
-        </p>
-        {/* With no vote, the suggest box right below is all there is, so the heading just says so. */}
-        <SectionHeading as="h1" className="mb-6">
-          {state === 'off' ? 'No vote at this show' : 'Pick the song we play'}
-        </SectionHeading>
-
-        {state === 'early' && (
-          <div className={cn(STICKER, 'mb-8', tilts[1])}>
-            <p className="font-display text-2xl">Voting isn’t open yet.</p>
-            <p className="mt-2 text-lg">
-              Opens <span className="highlight">{formatWhen(new Date(page.opensAt))}</span>. Scan again then!
+        {/* The poster carries the show and the heading before voting opens. */}
+        {state !== 'early' && (
+          <>
+            <p className="mb-2 font-display text-lg">
+              {show.venue} • {formatWhen(localToDate(show.startsAt))}
             </p>
-          </div>
+            {/* With no vote, the suggest box right below is all there is, so the heading just says so. */}
+            <SectionHeading as="h1" className="mb-6">
+              {state === 'off' ? 'No vote at this show' : 'Pick the song we play'}
+            </SectionHeading>
+          </>
         )}
 
         <BallotOrThanks page={page} from={from} turnstile={turnstile} refresh={refresh} />
@@ -104,6 +101,93 @@ function VotePage() {
       </div>
       {import.meta.env.DEV && <DemoBar page={page} onDone={refresh} />}
     </main>
+  );
+}
+
+// Tear-off tabs along the poster's foot; the gaps are ones already torn off.
+const TABS = [true, false, true, true, false, true];
+
+// Before voting opens: a gig poster pinned to the corkboard, counting down to the ballot. It
+// counts whole minutes and nothing on it animates, so there's nothing to pause.
+function OpensPoster({ page }: { page: Page }) {
+  const router = useRouter();
+  const opens = new Date(page.opensAt);
+  const left = useTimeLeft(page.opensAt, page.now);
+  // Round up, so it never shows 0 minutes while the ballot is still shut.
+  const mins = Math.ceil(left / 60_000);
+  const parts = [
+    { n: Math.floor(mins / 1440), one: 'day', many: 'days', pad: false, className: 'bg-ink text-background' },
+    { n: Math.floor(mins / 60) % 24, one: 'hr', many: 'hrs', pad: true, className: 'on-highlighter' },
+    { n: mins % 60, one: 'min', many: 'min', pad: true, className: 'bg-pen-purple text-accent-foreground' },
+  ].filter((p, i) => i > 0 || p.n > 0);
+  const spoken = parts.map((p) => `${p.n} ${p.n === 1 ? p.one : p.many}`).join(' ');
+
+  // Bring up the ballot without a rescan: once the countdown runs out, or when the fan comes
+  // back to this tab later.
+  useEffect(() => {
+    if (left === 0) void router.invalidate();
+  }, [left, router]);
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === 'visible') void router.invalidate();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [router]);
+
+  return (
+    <section className="border-b-2 border-ink corkboard">
+      <div className="mx-auto max-w-xl px-4 py-10">
+        <div
+          className={cn('relative border-2 border-ink bg-card px-5 pt-6 shadow-[8px_8px_0_rgba(0,0,0,.45)]', tilts[2])}
+        >
+          <Pin className="-top-2 left-1/2 -translate-x-1/2" />
+          <p className="text-sm font-black tracking-widest uppercase">
+            {page.show.venue} • {formatWhen(localToDate(page.show.startsAt))}
+          </p>
+          <h1 className="mt-2 font-display text-4xl leading-none">{left ? 'Vote opens in' : 'Voting’s open!'}</h1>
+          {left ? (
+            <>
+              <div role="timer" aria-label={`${spoken} until voting opens`} className="mt-4 flex gap-3">
+                {parts.map((p) => (
+                  <div
+                    key={p.one}
+                    className={cn(
+                      'flex-1 border-2 border-ink pt-2 pb-1 text-center shadow-[3px_3px_0_var(--ink)]',
+                      p.className,
+                    )}
+                  >
+                    <span className="block font-display text-4xl leading-none tabular-nums">
+                      {p.pad ? String(p.n).padStart(2, '0') : p.n}
+                    </span>
+                    <span className="text-xs font-black tracking-widest uppercase">{p.n === 1 ? p.one : p.many}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-lg">
+                Opens <span className="highlight">{formatWhen(opens)}</span>. Come back then and the songs will be right
+                here.
+              </p>
+            </>
+          ) : (
+            <p className="mt-4 text-lg">Getting the songs…</p>
+          )}
+          <div aria-hidden className="-mx-5 mt-5 flex border-t-2 border-dashed border-ink/40">
+            {TABS.map((on, i) => (
+              <span
+                key={i}
+                className={cn(
+                  'grid h-14 flex-1 rotate-180 place-items-center border-l-2 border-dashed border-ink/30 font-display text-xs [writing-mode:vertical-rl] last:border-l-0',
+                  !on && 'invisible',
+                )}
+              >
+                {formatTime(opens)}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -204,6 +288,7 @@ function BallotOrThanks({
             page={page}
             from={from}
             turnstile={turnstile}
+            refresh={refresh}
             onDone={async () => {
               setVotedShow(page.show.id);
               await refresh();
@@ -219,14 +304,18 @@ function Ballot({
   page,
   from,
   turnstile,
+  refresh,
   onDone,
 }: {
   page: Page;
   from?: string;
   turnstile: Turnstile;
+  refresh: () => Promise<void>;
   onDone: () => Promise<void>;
 }) {
-  const [pick, setPick] = useState<number | null>(null);
+  const [picked, setPick] = useState<number | null>(null);
+  // The band can swap songs mid-vote; a pick that's no longer on the list is no pick.
+  const pick = page.songs.some((s) => s.id === picked) ? picked : null;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const left = useTimeLeft(page.closesAt, page.now);
@@ -236,12 +325,18 @@ function Ballot({
     setSending(true);
     setError('');
     const res = await voteFn({ data: { eventId: page.show.id, songId: pick, token: turnstile.token, from } }).catch(
-      () => ({ ok: false as const, error: "Couldn't send your vote. Try again." }),
+      () => null,
     );
     turnstile.reset();
+    if (!res) {
+      setSending(false);
+      return setError("Couldn't send your vote. Try again.");
+    }
     if (!res.ok) {
       setSending(false);
-      return setError(res.error);
+      setError(res.error);
+      // The server answered, so a reload will too: fresh songs, in case the band changed the list.
+      return void refresh();
     }
     // Keep the spinner going until the thanks is loaded, so there's no flash of the ballot.
     await onDone();

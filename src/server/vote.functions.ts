@@ -141,7 +141,7 @@ export const demoFn = createServerFn({ method: 'POST' })
     const { action } = data;
     // Voting is off for new shows, so pretending a time or a crowd switches it on first.
     if (action !== 'clear' && action !== 'reset' && action !== 'real')
-      await changeShow(data.eventId, { kind: 'voteOn', on: true });
+      await changeShow(data.eventId, { kind: 'voteOn', on: true }, now());
     if (action === 'clear' || action === 'crowd' || action === 'reset')
       return demoAction(data.eventId, device(), action);
     if (action === 'real') return setCookie(DEMO_NOW, '', { path: '/', maxAge: 0 });
@@ -186,7 +186,7 @@ export const changeShowFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     sameOrigin();
     await band();
-    return changeShow(data.eventId, data.change);
+    return changeShow(data.eventId, data.change, now());
   });
 
 export const songsFn = createServerFn({ method: 'GET' }).handler(async () => {

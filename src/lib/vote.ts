@@ -81,6 +81,12 @@ export function voteState(show: ShowTimes & { voteOn: boolean }, now: Date): Vot
   return 'open';
 }
 
+// The band can change the ballot mid-vote, and even while closed early (they may reopen), but
+// not once the deadline's passed: by then the votes are final.
+export function ballotLocked(show: ShowTimes, now: Date) {
+  return localDay(now) > show.startsAt.slice(0, 10) || now >= voteWindow(show).closesAt;
+}
+
 // /vote goes to today's show, else the next one. `shows` sorted by startsAt.
 export function pickShow<T extends { startsAt: string }>(shows: T[], now: Date): T | undefined {
   const today = localDay(now);
