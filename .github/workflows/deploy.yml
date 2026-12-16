@@ -33,10 +33,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Regenerates the Worker binding types from cloudflare.config.ts, then runs tsc.
-      - run: pnpm lint
-
+      # Regenerates the Worker binding types from cloudflare.config.ts, then runs tsc. First,
+      # because lint type-checks too and needs those types (.cloudflare is gitignored).
       - run: pnpm typecheck
+
+      - run: pnpm lint
 
       - run: pnpm test
 
