@@ -1,3 +1,5 @@
+import geistFont from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import markerFont from '@fontsource/permanent-marker/files/permanent-marker-latin-400-normal.woff2?url';
 import { TanStackDevtools } from '@tanstack/react-devtools';
 import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-router';
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
@@ -53,6 +55,10 @@ export const Route = createRootRoute({
       { name: 'color-scheme', content: 'light dark' },
     ],
     links: [
+      // Fetch the Latin fonts alongside the stylesheet instead of after it parses, so the text
+      // paints in them first time rather than swapping in from the fallback.
+      { rel: 'preload', href: geistFont, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+      { rel: 'preload', href: markerFont, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
     ],

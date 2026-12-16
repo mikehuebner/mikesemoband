@@ -1,0 +1,4 @@
+# Vite fingerprints everything in /assets, so a file there never changes. Without this, every
+# refresh revalidates the fonts and the fallback font flashes while it waits.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
