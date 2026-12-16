@@ -25,9 +25,16 @@ export const Route = createFileRoute('/vote/$eventId')({
   validateSearch: (s: Record<string, unknown>): { from?: string } =>
     typeof s.from === 'string' ? { from: s.from.slice(0, 32) } : {},
   loaderDeps: ({ search }) => search,
-  loader: async ({ params, deps }) => {
-    const page = await fanPageFn({ data: { eventId: params.eventId, from: deps.from } });
+  loader: async ({ params, deps, cause }) => {
+    const page = await fanPageFn({ data: { eventId: params.eventId, from: deps.from } }).catch((e: unknown) => {
+      // The not-yet-open page reloads itself, often as a phone wakes up before its signal
+      // is back. If that fails, keep the poster up rather than an error screen.
+      const last = cause === 'stay' ? lastGood.get(params.eventId) : undefined;
+      if (last?.state !== 'early') throw e;
+      return last;
+    });
     if (!page) throw notFound();
+    if (typeof window !== 'undefined') lastGood.set(params.eventId, page);
     return page;
   },
   head: () => ({ meta: [{ title: `Pick the song • ${site.name}` }, { name: 'robots', content: 'noindex' }] }),
@@ -45,6 +52,8 @@ export const Route = createFileRoute('/vote/$eventId')({
 });
 
 type Page = NonNullable<Awaited<ReturnType<typeof fanPageFn>>>;
+// Browser only: the last data each show's page got.
+const lastGood = new Map<string, Page>();
 const STICKER = 'border-2 border-ink bg-card p-5 shadow-[4px_4px_0_var(--ink)]';
 
 function VotePage() {
@@ -124,8 +133,12 @@ function OpensPoster({ page }: { page: Page }) {
 
   // Bring up the ballot without a rescan: once the countdown runs out, or when the fan comes
   // back to this tab later.
+  // At 0 it keeps trying until the ballot arrives, in case a reload fails.
   useEffect(() => {
-    if (left === 0) void router.invalidate();
+    if (left) return;
+    void router.invalidate();
+    const id = setInterval(() => void router.invalidate(), 5_000);
+    return () => clearInterval(id);
   }, [left, router]);
   useEffect(() => {
     const back = () => {
