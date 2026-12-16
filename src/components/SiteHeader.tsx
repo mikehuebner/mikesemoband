@@ -164,13 +164,13 @@ function useHideOnScroll() {
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const vote = useLoaderData({ from: rootRouteId });
-  const items = nav.filter((item) => item.label !== 'Vote' || vote);
   const header = useHideOnScroll();
+  const items = nav.filter((item) => item.label !== 'Vote' || vote);
 
   return (
     <header
       ref={header.ref}
-      // Tabbing (or a screen reader) into a tucked-away header brings it straight back.
+      // Tabbing into a tucked-away header brings it straight back.
       onFocus={header.show}
       data-hidden={header.hidden || undefined}
       className="sticky top-0 z-40 border-b-2 border-ink bg-background/95 backdrop-blur data-hidden:-translate-y-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"
