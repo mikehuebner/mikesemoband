@@ -39,7 +39,8 @@ function ShowList({ rows }: { rows: Row[] }) {
           <Link to="/backstage/$eventId" params={{ eventId: s.id }} className={cn(PANEL, 'block hover:bg-muted')}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-display text-xl">{s.venue}</span>
-              <StateBadge state={s.state} />
+              {/* Under "Past shows" it would only repeat the heading. */}
+              {s.state !== 'over' && <StateBadge state={s.state} />}
             </div>
             <div className="text-sm">
               {formatWhen(localToDate(s.startsAt))} • {s.city}

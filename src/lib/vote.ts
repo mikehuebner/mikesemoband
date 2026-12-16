@@ -22,7 +22,7 @@ export const STATE_LABEL: Record<VoteState, string> = {
   early: 'Not open yet',
   open: 'Voting open',
   closed: 'Voting closed',
-  over: 'Done',
+  over: 'Played',
 };
 
 // startsAt/setTime: venue-local "YYYY-MM-DDTHH:MM[:SS]". closedAt: set when the band taps Close.
