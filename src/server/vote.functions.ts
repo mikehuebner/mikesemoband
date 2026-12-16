@@ -177,8 +177,7 @@ export const changeShowFn = createServerFn({ method: 'POST' })
       change = { kind: 'songs', songIds: c.songIds as number[] };
     else if (c.kind === 'setlist' && Array.isArray(c.songIds) && c.songIds.every(Number.isInteger))
       change = { kind: 'setlist', songIds: c.songIds as number[] };
-    else if (c.kind === 'setTime')
-      change = { kind: 'setTime', setTime: c.setTime === null ? null : text(c.setTime, 19) };
+    else if (c.kind === 'voteEnds') change = { kind: 'voteEnds', at: c.at === null ? null : text(c.at, 19) };
     else if (c.kind === 'close' && typeof c.closed === 'boolean') change = { kind: 'close', closed: c.closed };
     else if (c.kind === 'voteOn' && typeof c.on === 'boolean') change = { kind: 'voteOn', on: c.on };
     else throw new Error('Malformed request.');

@@ -14,7 +14,8 @@ CREATE TABLE songs (
 -- One row per Bandsintown event a fan or the band has opened.
 -- song_ids: JSON array of songs.id on the ballot (NULL until picked, by the band or at random).
 -- setlist: JSON array of songs.id the band is playing anyway, in order. Random ballots skip them.
--- set_time: when the band goes on, if later than starts_at. Voting closes 30 minutes before it.
+-- set_time: when voting closes, if the band picked a time (the name is from when it held the
+-- band's stage time). Unset, voting closes an hour after starts_at.
 -- closed_at: when the band tapped Close.
 CREATE TABLE shows (
   id TEXT PRIMARY KEY,

@@ -39,7 +39,7 @@ export type Show = {
   city: string;
   songIds: number[] | null;
   setlist: number[];
-  setTime: string | null;
+  voteEnds: string | null;
   closedAt: string | null;
   voteOn: boolean;
 };
@@ -53,7 +53,9 @@ const toShow = (r: ShowRow): Show => ({
   songIds: r.song_ids ? (JSON.parse(r.song_ids) as number[]) : null,
   // NULL means the band hasn't touched it: every show starts with just the fan pick.
   setlist: r.setlist ? (JSON.parse(r.setlist) as number[]) : [FAN_PICK],
-  setTime: r.set_time,
+  // shortcut: set_time once held when the band went on; it now holds when voting closes.
+  // Renaming the column would need a migration for no change in behavior.
+  voteEnds: r.set_time,
   closedAt: r.closed_at,
   voteOn: !!r.vote_on,
 });
@@ -195,7 +197,7 @@ export async function openVote(now: Date, device?: string) {
     .all<Pick<ShowRow, 'id' | 'venue' | 'starts_at' | 'set_time' | 'closed_at'>>();
   const show = results.find(
     (r) =>
-      voteState({ startsAt: r.starts_at, setTime: r.set_time, closedAt: r.closed_at, voteOn: true }, now) === 'open',
+      voteState({ startsAt: r.starts_at, voteEnds: r.set_time, closedAt: r.closed_at, voteOn: true }, now) === 'open',
   );
   if (!show) return null;
   const voted = device ? await hasVoted(show.id, device) : false;
@@ -361,7 +363,7 @@ export async function backstageShow(eventId: string, now: Date) {
   const votes = tally.reduce((n, t) => n + t.n, 0);
   const byId = new Map(setlist.map((s) => [s.id, s]));
   return {
-    show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city, setTime: show.setTime },
+    show: { id: show.id, startsAt: show.startsAt, venue: show.venue, city: show.city, voteEnds: show.voteEnds },
     ...windowOf(show),
     state: voteState(show, now),
     voteOn: show.voteOn,
@@ -390,7 +392,7 @@ const MAX_SETLIST = 40;
 export type ShowChange =
   | { kind: 'songs'; songIds: number[] }
   | { kind: 'setlist'; songIds: number[] }
-  | { kind: 'setTime'; setTime: string | null }
+  | { kind: 'voteEnds'; at: string | null }
   | { kind: 'close'; closed: boolean }
   | { kind: 'voteOn'; on: boolean };
 
@@ -416,15 +418,18 @@ export async function changeShow(eventId: string, change: ShowChange): Promise<R
     if (ids.length > MAX_SETLIST) return { ok: false, error: `A setlist can have up to ${MAX_SETLIST} songs.` };
     // Saved even when empty: NULL would bring the fan pick back.
     await set('setlist', JSON.stringify(ids));
-  } else if (change.kind === 'setTime') {
-    if (change.setTime !== null) {
+  } else if (change.kind === 'voteEnds') {
+    if (change.at !== null) {
+      let ends: Date;
       try {
-        localToDate(change.setTime);
+        ends = localToDate(change.at);
       } catch {
         return { ok: false, error: "That time doesn't look right." };
       }
+      // Also catches "12:00 AM" meant as midnight, which would land at the start of show day.
+      if (ends < localToDate(show.startsAt)) return { ok: false, error: 'Pick a time after the show starts.' };
     }
-    await set('set_time', change.setTime);
+    await set('set_time', change.at);
   } else if (change.kind === 'voteOn') {
     await env.SHOWS_DB.prepare('UPDATE shows SET vote_on = ? WHERE id = ?')
       .bind(change.on ? 1 : 0, show.id)
@@ -471,7 +476,7 @@ type DemoMoment = 'early' | 'open' | 'ending' | 'closed' | 'over';
 
 // A pretend "now" for the demo bar, relative to the show.
 export function demoTime(
-  show: { startsAt: string; setTime?: string | null; closedAt?: string | null },
+  show: { startsAt: string; voteEnds?: string | null; closedAt?: string | null },
   moment: DemoMoment,
 ) {
   const { opensAt, closesAt } = voteWindow(show);
@@ -501,7 +506,7 @@ export async function demoShow(eventId: string) {
 }
 
 // The demo bar's buttons: forget this phone's vote, add a crowd of pretend fans, or wipe
-// the show (votes, suggestions, visits, picked songs, set time, Close).
+// the show (votes, suggestions, visits, picked songs, closing time, Close).
 export async function demoAction(eventId: string, device: string, action: 'clear' | 'crowd' | 'reset') {
   if (!import.meta.env.DEV) throw new Error('Demo only.');
   const show = await getShow(eventId);

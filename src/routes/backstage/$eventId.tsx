@@ -31,7 +31,7 @@ import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { HOVER_WASH, useCollapse, useFloat, usePress } from '@/lib/list-motion';
-import { FAN_PICK, formatWhen, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
+import { FAN_PICK, formatTime, formatWhen, localDateTime, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
 import type { ShowChange } from '@/server/vote';
 import { backstageShowFn, changeShowFn } from '@/server/vote.functions';
 
@@ -167,15 +167,14 @@ function VoteSwitch({ data }: { data: Data }) {
   );
 }
 
-// The set time sits here, not with the setlist, because all it changes is when voting closes.
 function VoteWindow({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const { state, closedByBand } = data;
   return (
     <section className="mb-8">
       <h2 className="mb-1 font-display text-2xl">Voting</h2>
-      <p className="mb-3">
-        Opens <strong>{formatWhen(new Date(data.opensAt))}</strong>, closes{' '}
+      <p className="mb-4">
+        Fans can vote from <strong>{formatWhen(new Date(data.opensAt))}</strong> until{' '}
         <strong>{formatWhen(new Date(data.closesAt))}</strong>
         {closedByBand && ' (you closed it early)'}.
       </p>
@@ -193,8 +192,7 @@ function VoteWindow({ data }: { data: Data }) {
           <ErrorLine text={error} alert />
         </>
       )}
-      {/* Keyed so the field shows the saved time again after a save or reset. */}
-      <SetTime key={data.show.setTime ?? ''} data={data} />
+      <VoteEnds data={data} />
     </section>
   );
 }
@@ -623,38 +621,122 @@ function SongRow({
   );
 }
 
-function SetTime({ data }: { data: Data }) {
+// Minutes after the show time. An hour in is the default, so it's saved as no time at all.
+const CLOSE_CHOICES = [
+  { after: 0, label: 'At showtime' },
+  { after: 30, label: '30 min in' },
+  { after: 60, label: '1 hour in' },
+];
+const DEFAULT_AFTER = 60;
+
+type CloseChoice = number | 'other';
+
+// When voting closes, picked relative to the Bandsintown show time, which is where most shows
+// want it. "Other" is for a night that runs late. Presets save on tap.
+function VoteEnds({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
-  // Just the time: the set is always on the show's own day, and voting is over by midnight anyway.
-  const day = data.show.startsAt.slice(0, 10);
-  // Empty until saved: prefilling the show time would close voting earlier than the default.
-  const [value, setValue] = useState(data.show.setTime?.slice(11, 16) ?? '');
+  const collapse = useCollapse();
+  const start = localToDate(data.show.startsAt).getTime();
+  const at = (after: number) => new Date(start + after * 60_000);
+  const closes = new Date(data.closesAt);
+  const saved: CloseChoice = CLOSE_CHOICES.find((c) => at(c.after).getTime() === closes.getTime())?.after ?? 'other';
+  // A tap shows right away, until the saved time changes. Not a `key` remount: that would
+  // throw keyboard focus out of the radios after every save.
+  const from = data.closesAt;
+  const [draft, setDraft] = useState<{ choice: CloseChoice; from: string } | null>(null);
+  const choice = draft && draft.from === from ? draft.choice : saved;
+  const [time, setTime] = useState(localDateTime(closes).slice(11, 16));
+
+  const save = async (next: CloseChoice, voteEnds: string | null) => {
+    setDraft({ choice: next, from });
+    // A failed "Other" save keeps its field open, so the time can be fixed and tried again.
+    if (!(await change({ kind: 'voteEnds', at: voteEnds })) && next !== 'other') setDraft(null);
+  };
+  // Arrow keys move through radios and fire this for each one; a save already running wins.
+  const pick = (after: number) => {
+    if (busy) return;
+    if (after === saved) return setDraft(null);
+    void save(after, after === DEFAULT_AFTER ? null : localDateTime(at(after)));
+  };
+  const pickOther = () => {
+    if (busy) return;
+    setTime(localDateTime(closes).slice(11, 16));
+    setDraft({ choice: 'other', from });
+  };
+
   return (
-    <div>
-      <h3 className="mb-1 text-sm font-semibold tracking-wide uppercase">When do you go on?</h3>
-      <p className="mb-2 text-sm">
-        {data.show.setTime
-          ? 'Voting closes 30 minutes before you go on.'
-          : 'Not set, so voting closes an hour after the Bandsintown time. If you go on later, set it and voting closes 30 minutes before.'}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Input
-          type="time"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          aria-label="Set time"
-          className="h-10 w-auto border-2 border-ink bg-card"
+    <fieldset>
+      <legend className="mb-2 text-sm font-semibold tracking-wide uppercase">Voting closes</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {CLOSE_CHOICES.map((c) => (
+          <CloseOption
+            key={c.after}
+            name={`closes-${data.show.id}`}
+            checked={choice === c.after}
+            onChange={() => pick(c.after)}
+            title={formatTime(at(c.after))}
+            note={c.label}
+          />
+        ))}
+        <CloseOption
+          name={`closes-${data.show.id}`}
+          checked={choice === 'other'}
+          onChange={pickOther}
+          title="Other"
+          note={saved === 'other' ? formatTime(closes) : 'Pick a time'}
         />
-        <Button disabled={busy || !value} onClick={() => change({ kind: 'setTime', setTime: `${day}T${value}` })}>
-          Save
-        </Button>
-        {data.show.setTime && (
-          <Button variant="outline" disabled={busy} onClick={() => change({ kind: 'setTime', setTime: null })}>
-            Clear
-          </Button>
-        )}
       </div>
+      <AnimatePresence initial={false}>
+        {choice === 'other' && (
+          <motion.div key="other" {...collapse}>
+            {/* Just the time: voting always ends on the show's own day, after it starts. */}
+            <div className="flex flex-wrap items-center gap-2 pt-3">
+              <Input
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                aria-label="Voting closes at"
+                className="h-10 w-auto border-2 border-ink bg-card"
+              />
+              <Button
+                disabled={busy || !time}
+                onClick={() => save('other', `${data.show.startsAt.slice(0, 10)}T${time}`)}
+              >
+                Save
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <ErrorLine text={error} alert />
-    </div>
+    </fieldset>
+  );
+}
+
+// One choice in the closing-time picker: a real radio button, drawn as a card.
+function CloseOption({
+  name,
+  checked,
+  onChange,
+  title,
+  note,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  note: string;
+}) {
+  return (
+    <label
+      className={cn(
+        'flex cursor-pointer flex-col items-center border-2 border-ink px-2 py-2 text-center shadow-[3px_3px_0_var(--ink)] transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-disabled:cursor-default',
+        checked ? 'on-highlighter' : cn('bg-card', HOVER_WASH),
+      )}
+    >
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="sr-only" />
+      <span className="font-display text-xl">{title}</span>
+      <span className="text-sm">{note}</span>
+    </label>
   );
 }

@@ -5,8 +5,7 @@
 // shortcut: every show is treated as Pacific; add a per-show zone if the band tours outside it.
 export const TIME_ZONE = 'America/Los_Angeles';
 export const OPENS_BEFORE_MS = 24 * 60 * 60_000; // voting opens a day before the show time
-export const CLOSES_BEFORE_MS = 30 * 60_000; // and closes 30 minutes before the band goes on,
-// or, with no set time saved, an hour after the show time, so most shows need no set time.
+// and closes an hour after it, unless the band picks another time backstage.
 export const CLOSES_AFTER_START_MS = 60 * 60_000;
 export const MAX_SONGS = 6;
 // Stands in a setlist for "the song fans vote for". Song IDs start at 1, so 0 is free.
@@ -25,8 +24,9 @@ export const STATE_LABEL: Record<VoteState, string> = {
   over: 'Played',
 };
 
-// startsAt/setTime: venue-local "YYYY-MM-DDTHH:MM[:SS]". closedAt: set when the band taps Close.
-export type ShowTimes = { startsAt: string; setTime?: string | null; closedAt?: string | null };
+// startsAt/voteEnds: venue-local "YYYY-MM-DDTHH:MM[:SS]". voteEnds: when voting closes, if the
+// band picked a time. closedAt: set when the band taps Close.
+export type ShowTimes = { startsAt: string; voteEnds?: string | null; closedAt?: string | null };
 
 const parts = new Intl.DateTimeFormat('en-US', {
   timeZone: TIME_ZONE,
@@ -61,12 +61,14 @@ export const localDay = (at: Date) => new Date(wallClock(at.getTime())).toISOStr
 // The local date-time ("YYYY-MM-DDTHH:MM") in TIME_ZONE at `at`, for <input type="datetime-local">.
 export const localDateTime = (at: Date) => new Date(wallClock(at.getTime())).toISOString().slice(0, 16);
 
-export function voteWindow({ startsAt, setTime }: ShowTimes) {
+export function voteWindow({ startsAt, voteEnds }: ShowTimes) {
+  const start = localToDate(startsAt).getTime();
+  const ends = voteEnds ? localToDate(voteEnds) : null;
   return {
-    opensAt: new Date(localToDate(startsAt).getTime() - OPENS_BEFORE_MS),
-    closesAt: setTime
-      ? new Date(localToDate(setTime).getTime() - CLOSES_BEFORE_MS)
-      : new Date(localToDate(startsAt).getTime() + CLOSES_AFTER_START_MS),
+    opensAt: new Date(start - OPENS_BEFORE_MS),
+    // A picked time before the show means Bandsintown moved the show since; fall back to the
+    // default rather than close the vote early.
+    closesAt: ends && ends.getTime() >= start ? ends : new Date(start + CLOSES_AFTER_START_MS),
   };
 }
 
@@ -131,3 +133,7 @@ export const formatWhen = (at: Date) =>
     hour: 'numeric',
     minute: '2-digit',
   });
+
+// "3:00 PM" in TIME_ZONE.
+export const formatTime = (at: Date) =>
+  at.toLocaleTimeString('en-US', { timeZone: TIME_ZONE, hour: 'numeric', minute: '2-digit' });
