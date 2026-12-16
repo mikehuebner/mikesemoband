@@ -23,10 +23,11 @@ import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-rout
 import { cn } from 'cn';
 import { Check, GripVertical } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { BackstagePage, noindex, PANEL, StateBadge } from '@/components/Backstage';
 import { ErrorLine } from '@/components/ErrorLine';
+import { Doodle } from '@/components/Scrapbook';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -171,21 +172,7 @@ function ShowDashboard() {
           <Setlist data={data} />
         </Tabs.Panel>
         <Tabs.Panel value="vote" keepMounted>
-          <VoteSwitch data={data} />
-          {data.voteOn && <VoteWindow data={data} />}
-          {/* Results stay up even if voting is switched off afterwards. */}
-          {data.votes > 0 && (
-            <section className="mb-8">
-              <h2 className="mb-1 font-display text-2xl">Votes</h2>
-              <p className="mb-3 text-sm">
-                {data.votes} {data.votes === 1 ? 'vote' : 'votes'} from {data.visits}{' '}
-                {data.visits === 1 ? 'phone' : 'phones'} that opened the page.
-              </p>
-              <Results data={data} />
-            </section>
-          )}
-          {/* The ballot can change right up until the deadline, even with votes in. */}
-          {data.voteOn && !data.ballotLocked && <SongPicker data={data} />}
+          <VoteStage data={data} />
         </Tabs.Panel>
       </Tabs.Root>
     </BackstagePage>
@@ -195,63 +182,232 @@ function ShowDashboard() {
 const TAB =
   'py-2 text-center font-display text-lg sm:text-xl data-active:on-highlighter not-data-active:hover:bg-muted';
 
+// Each stage of the vote gets its own look, so a glance says where the night is: an empty slot
+// with no vote, a setup clipboard before it opens, a dark live scoreboard, the song to play once
+// it closes, and a ticket stub afterwards. The editing tools sit below, wherever they still apply.
+function VoteStage({ data }: { data: Data }) {
+  const { state } = data;
+  const allVotes = (heading: string) =>
+    data.votes > 0 && (
+      <section className="mb-8">
+        <h2 className="font-display text-2xl">{heading}</h2>
+        <p className="mb-3 text-sm">from {plural(data.visits, 'phone')} that opened the page</p>
+        <Results data={data} />
+      </section>
+    );
+  // One fixed order for every stage, so the switch and an unsaved ballot edit keep their place
+  // (and focus) when the stage changes under them, by a tap here or another member's.
+  return (
+    <>
+      {/* First, so turning the vote off never means scrolling past the song list. Gone once the
+          show's over. */}
+      {state !== 'over' && (
+        <section className={cn(PANEL, 'mb-6 p-2')}>
+          <VoteToggle data={data} />
+        </section>
+      )}
+      {state === 'off' && (
+        <section className="mb-8 border-2 border-dashed border-ink/40 px-4 py-6 text-center">
+          <h2 className="font-display text-2xl">No fan vote this time</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Fans who scan only get the suggest-a-song box.</p>
+        </section>
+      )}
+      {state === 'early' && <SetupClipboard data={data} />}
+      {state === 'open' && <Scoreboard data={data} />}
+      {state === 'closed' && <PlayThis data={data} />}
+      {state === 'over' && <TicketStub data={data} />}
+      {/* Results stay up if voting is switched off after votes came in. */}
+      {state === 'off' && allVotes('Votes before it went off')}
+      {state === 'closed' && allVotes('All the votes')}
+      {state === 'over' && data.votes > 0 && <Results data={data} />}
+      {/* The ballot can change right up until the deadline, even with votes in. */}
+      {data.voteOn && !data.ballotLocked && <SongPicker data={data} />}
+      {(state === 'open' || state === 'closed') && <VoteWindow data={data} />}
+    </>
+  );
+}
+
 // Whether fans get a vote at this show at all. Off by default. Switching it on fills the ballot
 // with random songs not in the setlist, and adds the fan pick to the setlist.
-function VoteSwitch({ data }: { data: Data }) {
+function VoteToggle({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
-  const over = data.state === 'over';
+  return (
+    <>
+      <SwitchRow on={data.voteOn} disabled={busy} onClick={() => change({ kind: 'voteOn', on: !data.voteOn })}>
+        <span className="font-display text-xl">Fan vote at this show</span>
+      </SwitchRow>
+      <ErrorLine text={error} alert />
+    </>
+  );
+}
+
+// Before it opens: what fans will get, on a clipboard, with the closing time to set.
+function SetupClipboard({ data }: { data: Data }) {
+  return (
+    <section className={cn(PANEL, 'relative mt-3 mb-8 pt-7')}>
+      <span
+        aria-hidden
+        className="absolute -top-3 left-1/2 h-6 w-24 -translate-x-1/2 rounded-sm border-2 border-ink bg-muted"
+      />
+      <h2 className="font-display text-2xl leading-tight">Opens {formatWhen(new Date(data.opensAt))}</h2>
+      <ul className="mt-2 mb-4">
+        <ChecklistItem done={data.ballot.length >= 2}>
+          Ballot: {data.ballot.length} of {MAX_SONGS} songs{' '}
+          <a href="#ballot" className="text-sm underline underline-offset-4">
+            Edit
+          </a>
+        </ChecklistItem>
+        <ChecklistItem done>Closes {formatWhen(new Date(data.closesAt))}</ChecklistItem>
+      </ul>
+      <VoteEnds data={data} />
+    </section>
+  );
+}
+
+function ChecklistItem({ done, children }: { done: boolean; children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3 border-b-2 border-dashed border-ink/20 py-2 last:border-b-0">
+      <span
+        aria-hidden
+        className={cn(
+          'grid size-6 flex-none place-items-center border-2 border-ink',
+          done ? 'on-highlighter' : 'bg-card',
+        )}
+      >
+        {done && <Check className="size-4" strokeWidth={3} />}
+      </span>
+      <span>{children}</span>
+    </li>
+  );
+}
+
+// While voting's open: a dark scoreboard, so the live state can't be mistaken for any other.
+function Scoreboard({ data }: { data: Data }) {
+  const { change, busy, error } = useChange(data.show.id);
+  return (
+    <div className="mb-8">
+      <section className="border-2 border-ink bg-inverse p-4 text-inverse-foreground shadow-[4px_4px_0_var(--ink)]">
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div>
+            <h2 className="text-xs font-black tracking-widest uppercase opacity-75">Votes in</h2>
+            <p className="font-display text-6xl leading-none text-highlighter">{data.votes}</p>
+            <p className="mt-1 text-sm opacity-75">from {plural(data.visits, 'phone')}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs font-black tracking-widest uppercase opacity-75">Closes</p>
+            <p className="font-display text-2xl whitespace-nowrap">{formatTime(new Date(data.closesAt))}</p>
+          </div>
+        </div>
+        {data.votes > 0 ? (
+          <Results data={data} onBoard />
+        ) : (
+          <p className="border-2 border-dashed border-inverse-foreground/40 px-3 py-4 text-center">
+            No votes yet. They show up here as they land.
+          </p>
+        )}
+        <Button
+          size="lg"
+          className="mt-4 h-14 w-full border-inverse-foreground bg-marker-red text-2xl text-white shadow-none hover:bg-marker-red/85"
+          disabled={busy}
+          onClick={() => change({ kind: 'close', closed: true })}
+        >
+          Close voting now
+        </Button>
+      </section>
+      {/* Off the dark board, where the error red is too faint to read. */}
+      <ErrorLine text={error} alert />
+    </div>
+  );
+}
+
+// The top song (or songs, on a tie) and how many votes it got.
+function leaders({ results }: Data) {
+  const top = Math.max(0, ...results.map((s) => s.votes));
+  return { top, titles: top ? results.filter((s) => s.votes === top).map((s) => s.title) : [] };
+}
+
+// Once it's closed: the song to play, big enough to read from the stage.
+function PlayThis({ data }: { data: Data }) {
+  const { change, busy, error } = useChange(data.show.id);
+  const { top, titles } = leaders(data);
+  const slot = data.setlist.findIndex((s) => s.id === FAN_PICK) + 1;
+  const heading = titles.length > 1 ? 'It’s a tie' : 'The crowd wants';
   return (
     <section className="mb-8">
-      <div className={cn(PANEL, 'p-2')}>
-        <SwitchRow
-          on={data.voteOn}
-          disabled={busy || over}
-          note={data.voteOn || over ? undefined : 'Fans who scan only get the suggest-a-song box.'}
-          onClick={() => change({ kind: 'voteOn', on: !data.voteOn })}
-        >
-          <span className="font-display text-xl">Fan vote at this show</span>
-        </SwitchRow>
+      <div className="relative -rotate-1 border-2 border-ink on-highlighter px-4 py-5 text-center shadow-[5px_5px_0_var(--ink)]">
+        <Doodle kind="star" className="absolute -top-4 -left-3 size-9 rotate-[-14deg] text-marker-red" />
+        <Doodle kind="heart" className="absolute -right-2 -bottom-3 size-8 rotate-12 text-print-purple" />
+        <h2 className="text-xs font-black tracking-widest uppercase">{titles.length ? heading : 'Nobody voted'}</h2>
+        <p className="mt-2 font-display text-4xl leading-none">
+          {titles.length ? titles.join(' / ') : 'The fan pick is up to you'}
+        </p>
+        {top > 0 && (
+          <p className="mt-2 text-sm">
+            {top} of {plural(data.votes, 'vote')}
+            {slot > 0 && ` • fan pick is song ${slot}`}
+          </p>
+        )}
       </div>
+      {data.closedByBand && (
+        <Button
+          size="lg"
+          variant="outline"
+          className="mt-5 h-12 w-full text-lg"
+          disabled={busy}
+          onClick={() => change({ kind: 'close', closed: false })}
+        >
+          Reopen voting
+        </Button>
+      )}
       <ErrorLine text={error} alert />
     </section>
   );
 }
 
+// After the show: a ticket stub to look back on.
+function TicketStub({ data }: { data: Data }) {
+  const { titles } = leaders(data);
+  const title = titles.length ? titles.join(' / ') : 'No votes came in';
+  return (
+    <section className="mb-8 grid rotate-1 grid-cols-[1fr_auto] border-2 border-ink bg-print-card text-print-ink shadow-[4px_4px_0_var(--ink)]">
+      <div className="px-4 py-3">
+        <h2 className="font-display text-2xl">{data.voteOn || data.votes > 0 ? title : 'No fan vote at this show'}</h2>
+        {data.votes > 0 && (
+          <p className="mt-1 text-sm">
+            Fan pick • {plural(data.votes, 'vote')} from {plural(data.visits, 'phone')}
+          </p>
+        )}
+      </div>
+      <span
+        aria-hidden
+        className="grid rotate-180 place-items-center border-l-2 border-dashed border-print-ink px-2 text-xs font-black tracking-widest uppercase [writing-mode:vertical-rl]"
+      >
+        Admit one
+      </span>
+    </section>
+  );
+}
+
+// When voting runs, and the closing time. Closing early and reopening are on the stage cards.
 function VoteWindow({ data }: { data: Data }) {
-  const { change, busy, error } = useChange(data.show.id);
-  const { state, closedByBand } = data;
   return (
     <section className="mb-8">
       <h2 className="mb-1 font-display text-2xl">Voting</h2>
       <p className="mb-4">
         Fans can vote from <strong>{formatWhen(new Date(data.opensAt))}</strong> until{' '}
         <strong>{formatWhen(new Date(data.closesAt))}</strong>
-        {closedByBand && ' (you closed it early)'}.
+        {data.closedByBand && ' (you closed it early)'}.
       </p>
-      {(state === 'open' || closedByBand) && state !== 'over' && (
-        <>
-          <Button
-            size="lg"
-            className="mb-4 h-14 w-full text-xl"
-            variant={closedByBand ? 'outline' : 'default'}
-            disabled={busy}
-            onClick={() => change({ kind: 'close', closed: !closedByBand })}
-          >
-            {closedByBand ? 'Reopen voting' : 'Close voting now'}
-          </Button>
-          <ErrorLine text={error} alert />
-        </>
-      )}
       <VoteEnds data={data} />
     </section>
   );
 }
 
 // Live while voting's open: bars grow as votes land, and a song that overtakes another slides
-// past it rather than jumping.
-function Results({ data }: { data: Data }) {
+// past it rather than jumping. On the dark scoreboard the rows drop their paper look.
+function Results({ data, onBoard = false }: { data: Data; onBoard?: boolean }) {
   const reduce = useReducedMotion();
-  const top = Math.max(0, ...data.results.map((s) => s.votes));
+  const { top } = leaders(data);
   return (
     <ol className="grid gap-2">
       {data.results.map((s) => {
@@ -262,7 +418,12 @@ function Results({ data }: { data: Data }) {
             key={s.id}
             layout={reduce ? false : 'position'}
             transition={{ type: 'spring', ...SPRING }}
-            className={cn(PANEL, 'relative overflow-hidden p-3', winning && 'on-highlighter')}
+            // Not PANEL: its bg-card would cover the winner's yellow.
+            className={cn(
+              'relative overflow-hidden border-2 p-3',
+              onBoard ? 'border-inverse-foreground/70' : 'border-ink shadow-[4px_4px_0_var(--ink)]',
+              winning ? 'on-highlighter' : !onBoard && 'bg-card',
+            )}
           >
             {!winning && (
               <span
@@ -319,7 +480,7 @@ function SongPicker({ data }: { data: Data }) {
   // Rows and notes come and go with useCollapse, so nothing pops. Gaps are
   // padding inside each item (pr-1 leaves room for a row's shadow), never `gap`.
   return (
-    <section className="mb-8">
+    <section id="ballot" className="mb-8 scroll-mt-20">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-2xl">Ballot</h2>
         <span className="font-display text-lg">
@@ -459,11 +620,9 @@ function SongPicker({ data }: { data: Data }) {
 
 // The fan-pick row, with the song fans have voted for most so far (the winner once voting's
 // done). Ties show every leader.
-function fanPickTitle({ results }: Data) {
-  const top = Math.max(0, ...results.map((s) => s.votes));
-  if (!top) return 'Fan pick';
-  const leaders = results.filter((s) => s.votes === top).map((s) => s.title);
-  return `Fan pick: ${leaders.join(' / ')}`;
+function fanPickTitle(data: Data) {
+  const { titles } = leaders(data);
+  return titles.length ? `Fan pick: ${titles.join(' / ')}` : 'Fan pick';
 }
 
 // dnd-kit treats an id of 0 as "nothing", and 0 is the fan pick, so rows get string ids.
