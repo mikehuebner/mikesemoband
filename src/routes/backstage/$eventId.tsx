@@ -21,7 +21,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { Check, GripVertical } from 'lucide-react';
+import { Check, Copy, GripVertical, ListChecks, Search, X } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -31,6 +31,7 @@ import { Doodle } from '@/components/Scrapbook';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { HOVER_WASH, useCollapse, useFloat, usePress } from '@/lib/list-motion';
 import { SPRING } from '@/lib/motion';
 import { FAN_PICK, formatTime, formatWhen, localDateTime, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
@@ -100,19 +101,16 @@ function ShowDashboard() {
   const navigate = Route.useNavigate();
   const router = useRouter();
   const { show, state } = data;
-  const [paused, setPaused] = useState(false);
-  const live = state === 'open' && !paused;
-
   // While fans can vote, votes come in on their own, so the page keeps up without a tap.
   // Skipped while the tab's in the background. Unsaved edits survive it (see useDraft), and so
   // does a poll that fails (see the loader).
   useEffect(() => {
-    if (!live) return;
+    if (state !== 'open') return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void router.invalidate();
     }, LIVE_EVERY_MS);
     return () => clearInterval(timer);
-  }, [live, router]);
+  }, [state, router]);
 
   return (
     <BackstagePage tab="shows">
@@ -122,24 +120,7 @@ function ShowDashboard() {
           {formatWhen(localToDate(show.startsAt))} • {show.city}
         </span>
         <StateBadge state={state} />
-        {/* Live updates count as auto-updating content, so they get a pause (WCAG 2.2.2). */}
-        {state === 'open' ? (
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={paused ? 'Resume live updates' : 'Pause live updates'}
-            onClick={() => setPaused((p) => !p)}
-          >
-            <span
-              aria-hidden
-              className={cn(
-                'size-2 rounded-full',
-                paused ? 'bg-muted-foreground' : 'bg-destructive motion-safe:animate-pulse',
-              )}
-            />
-            {paused ? 'Paused' : 'Live'}
-          </Button>
-        ) : (
+        {state !== 'open' && (
           <Button size="sm" variant="outline" onClick={() => router.invalidate()}>
             Refresh
           </Button>
@@ -150,7 +131,8 @@ function ShowDashboard() {
       </div>
       {/* Always mounted, even empty, so screen readers announce it when it fills in. */}
       <p role="status" className={cn('text-sm text-destructive', data.behind && '-mt-4 mb-6')}>
-        {data.behind && (live ? 'No connection. Still trying…' : 'No connection, so this may be out of date.')}
+        {data.behind &&
+          (state === 'open' ? 'No connection. Still trying…' : 'No connection, so this may be out of date.')}
       </p>
 
       <Tabs.Root
@@ -651,15 +633,41 @@ function useDraft(saved: number[]) {
   return [value, set, reset, overtaken] as const;
 }
 
-// The songs you're playing, in order: drag the handle to move one, switch it off to drop it.
-// Below are the rest; switch one on and it goes to the end. The fan pick is a spot for
-// whatever wins the vote. Random ballot picks skip songs you're playing, but a song can still
-// go on the ballot by hand. Each change saves right away.
+// Lowercase, without accents or punctuation, so "dont" finds "Don't".
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, '');
+
+// The songs with every typed word somewhere in the title, in any order. Titles that start with
+// what was typed come first; otherwise the list keeps its own order.
+function findSongs(ids: number[], label: (id: number) => string, query: string) {
+  const q = fold(query).trim();
+  const words = q.split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  return ids
+    .map((id) => ({ id, text: fold(label(id)) }))
+    .filter(({ text }) => words.every((w) => text.includes(w)))
+    .sort((a, b) => Number(b.text.startsWith(q)) - Number(a.text.startsWith(q)))
+    .map((m) => m.id);
+}
+
+// The songs you're playing, in order: drag the handle to move one, tap × to drop it. Picking
+// songs happens in a sheet over the page, a plain checklist of every song with a search on top,
+// so nobody scrolls between the set and the song list. The fan pick is a spot for whatever wins
+// the vote. Random ballot picks skip songs you're playing, but a song can still go on the ballot
+// by hand. Each change saves right away; the sheet saves once, when it closes.
 function Setlist({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const collapse = useCollapse();
   // Shown while a save runs, so a dragged song stays where it was dropped.
   const [order, setOrder, resetOrder] = useDraft(data.setlist.map((s) => s.id));
+  // The set as ticked in the sheet while it's open, and as it was when the sheet opened.
+  const [picking, setPicking] = useState<{ ids: number[]; from: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState('');
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -669,13 +677,34 @@ function Setlist({ data }: { data: Data }) {
   const listed = new Set(data.songs.map((s) => s.id));
   const songs = [...data.songs, ...data.setlist.filter((s) => s.id !== FAN_PICK && !listed.has(s.id))];
   const titles = new Map([[FAN_PICK, fanPickTitle(data)], ...songs.map((s): [number, string] => [s.id, s.title])]);
+  const title = (id: number) => titles.get(id) ?? 'Unknown song';
   const note = (id: number) => (onBallot.has(id) ? 'On the ballot' : undefined);
   // No fan pick to offer when there's no vote.
-  const rest = [...(data.voteOn ? [FAN_PICK] : []), ...songs.map((s) => s.id)].filter((id) => !order.includes(id));
+  const catalog = [...(data.voteOn ? [FAN_PICK] : []), ...songs.map((s) => s.id)];
 
   const save = async (songIds: number[]) => {
     setOrder(songIds);
     if (!(await change({ kind: 'setlist', songIds }))) resetOrder();
+  };
+  // However the sheet closes (Done, a tap outside, Escape), what's ticked is kept. Compared with
+  // the set as it opened, not as it is now: the page refreshes during a vote, and closing an
+  // untouched sheet mustn't write over a bandmate's change made meanwhile.
+  const closeSheet = () => {
+    if (picking && picking.ids.join() !== picking.from) void save(picking.ids);
+    setPicking(null);
+  };
+  // Plain text, numbered, with the show on top: pastes cleanly into Slack or anywhere else.
+  const copy = () => {
+    const show = `${data.show.venue}, ${data.show.city} • ${formatWhen(localToDate(data.show.startsAt))}`;
+    const text = [show, '', ...order.map((id, i) => `${i + 1}. ${title(id)}`)].join('\n');
+    setCopyError('');
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2_000);
+      },
+      () => setCopyError('Couldn’t copy. Try again.'),
+    );
   };
   const move = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
@@ -692,6 +721,27 @@ function Setlist({ data }: { data: Data }) {
         <h2 className="font-display text-2xl">Tonight’s setlist</h2>
         <span className="font-display text-lg">{order.filter((id) => id !== FAN_PICK).length} playing</span>
       </div>
+      <div className="flex gap-2">
+        <Button
+          size="lg"
+          className="h-12 flex-1 text-lg"
+          disabled={busy}
+          onClick={() => setPicking({ ids: order, from: order.join() })}
+        >
+          <ListChecks aria-hidden className="size-5" />
+          Pick songs
+        </Button>
+        <Button size="lg" variant="outline" className="h-12" disabled={!order.length} onClick={copy}>
+          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          {copied ? 'Copied' : 'Copy setlist'}
+        </Button>
+      </div>
+      {/* The button's own label change isn't announced, so this says it. */}
+      <p role="status" className="sr-only">
+        {copied && 'Setlist copied'}
+      </p>
+      <ErrorLine text={error || copyError} alert />
+
       <DndContext
         id={`setlist-${data.show.id}`}
         sensors={sensors}
@@ -700,22 +750,22 @@ function Setlist({ data }: { data: Data }) {
         onDragEnd={move}
       >
         <SortableContext items={order.map(dragId)} strategy={verticalListSortingStrategy}>
-          <ol className={cn(PANEL, 'mb-6 p-2')}>
+          <ol className={cn(PANEL, 'mt-4 p-2')}>
             <AnimatePresence initial={false}>
               {order.map((id, i) => (
                 <SetlistRow
                   key={id}
                   id={id}
                   n={i + 1}
-                  title={titles.get(id) ?? 'Unknown song'}
+                  title={title(id)}
                   note={note(id)}
                   disabled={busy}
-                  onToggle={() => save(order.filter((x) => x !== id))}
+                  onRemove={() => save(order.filter((x) => x !== id))}
                 />
               ))}
               {!order.length && (
                 <motion.li key="empty" {...collapse}>
-                  <p className="px-2 py-2">Nothing yet. Switch songs on below.</p>
+                  <p className="px-2 py-2">Nothing yet. Tap “Pick songs” to build the set.</p>
                 </motion.li>
               )}
             </AnimatePresence>
@@ -723,26 +773,180 @@ function Setlist({ data }: { data: Data }) {
         </SortableContext>
       </DndContext>
 
-      <AnimatePresence initial={false}>
-        {rest.length > 0 && (
-          <motion.div key="rest" {...collapse}>
-            <h3 className="mb-2 text-sm font-semibold tracking-wide uppercase">Not playing</h3>
-            <ul className={cn(PANEL, 'p-2')}>
-              <AnimatePresence initial={false}>
-                {rest.map((id) => (
-                  <motion.li key={id} {...collapse}>
-                    <SwitchRow on={false} note={note(id)} disabled={busy} onClick={() => save([...order, id])}>
-                      {titles.get(id)}
-                    </SwitchRow>
-                  </motion.li>
-                ))}
-              </AnimatePresence>
-            </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <ErrorLine text={error} alert />
+      <Sheet open={picking !== null} onOpenChange={(open) => !open && closeSheet()}>
+        <SongSheet
+          catalog={catalog}
+          picked={picking ? picking.ids : order}
+          title={title}
+          note={note}
+          // Nothing to tick once the sheet is closing.
+          onToggle={(id) =>
+            setPicking((p) => p && { ...p, ids: p.ids.includes(id) ? p.ids.filter((x) => x !== id) : [...p.ids, id] })
+          }
+        />
+      </Sheet>
     </section>
+  );
+}
+
+// Every song as one checklist, A to Z, with a search that narrows it in place. A ticked song
+// shows its spot in the set; a newly ticked one goes on the end.
+function SongSheet({
+  catalog,
+  picked,
+  title,
+  note,
+  onToggle,
+}: {
+  catalog: number[];
+  picked: number[];
+  title: (id: number) => string;
+  note: (id: number) => string | undefined;
+  onToggle: (id: number) => void;
+}) {
+  return (
+    <SheetContent
+      side="bottom"
+      showCloseButton={false}
+      // Nearly the whole phone screen, with a sliver of the page above so it reads as on top. A
+      // fixed height, so it doesn't jump as a search shrinks the list. Set per side, to beat the
+      // sheet's own data-[side=bottom]:h-auto.
+      className="gap-0 border-2 border-ink bg-card text-base data-[side=bottom]:h-[90dvh] sm:mx-auto sm:max-w-lg"
+    >
+      <div className="flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-3">
+        <div>
+          <SheetTitle className="font-display text-2xl leading-tight">Pick songs</SheetTitle>
+          <SheetDescription className="text-sm text-muted-foreground">
+            {picked.filter((id) => id !== FAN_PICK).length} playing
+          </SheetDescription>
+        </div>
+        <SheetClose render={<Button size="lg" className="h-11 px-5 text-lg" />}>Done</SheetClose>
+      </div>
+      {/* Its own component inside the popup, so the search starts empty each time it opens. */}
+      <SongSearch catalog={catalog} picked={picked} title={title} note={note} onToggle={onToggle} />
+    </SheetContent>
+  );
+}
+
+// The search box and the checklist it narrows.
+function SongSearch({
+  catalog,
+  picked,
+  title,
+  note,
+  onToggle,
+}: {
+  catalog: number[];
+  picked: number[];
+  title: (id: number) => string;
+  note: (id: number) => string | undefined;
+  onToggle: (id: number) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const searching = query.trim() !== '';
+  // The fan pick's title carries the leading song, which shouldn't make it match that song.
+  const shown = searching ? findSongs(catalog, (id) => (id === FAN_PICK ? 'Fan pick' : title(id)), query) : catalog;
+  // Type, Enter, type, Enter: ticks the top match and clears the box for the next title. Only
+  // the top one, so a song that's already in never makes Enter tick a different one.
+  const tickTopMatch = () => {
+    const top = shown[0];
+    if (!searching || top === undefined) return;
+    if (!picked.includes(top)) onToggle(top);
+    setQuery('');
+  };
+
+  return (
+    <>
+      <div className="border-b-2 border-ink/20 px-4 py-3">
+        <label className="relative block">
+          <span className="sr-only">Search songs</span>
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground"
+          />
+          {/* text-base on every screen, so a phone doesn't zoom in on focus. */}
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              tickTopMatch();
+            }}
+            placeholder={`Search ${catalog.length} songs`}
+            autoComplete="off"
+            enterKeyHint="done"
+            className="h-12 rounded-none border-2 border-ink bg-background pl-10 text-base md:text-base"
+          />
+        </label>
+        {/* Stays mounted, so screen readers hear the count change as they type. */}
+        <p role="status" className="sr-only">
+          {searching && plural(shown.length, 'song')}
+        </p>
+      </div>
+      {/* Only the list scrolls; the title, Done and the search stay put above it. */}
+      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {shown.map((id) => (
+          <li key={id} className="border-b-2 border-dashed border-ink/20 last:border-b-0">
+            <PickRow title={title(id)} note={note(id)} slot={picked.indexOf(id) + 1} onToggle={() => onToggle(id)} />
+          </li>
+        ))}
+        {searching && !shown.length && (
+          <li className="py-4">
+            No song matches “{query.trim()}”. Add it, or turn it back on, on the{' '}
+            <Link to="/backstage/songs" className="underline underline-offset-4">
+              Songs
+            </Link>{' '}
+            page.
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+// One song in the sheet: a real checkbox, drawn big enough to hit on a phone. `slot` is its
+// place in the set, or 0 when it isn't in it.
+function PickRow({
+  title,
+  note,
+  slot,
+  onToggle,
+}: {
+  title: string;
+  note?: string;
+  slot: number;
+  onToggle: () => void;
+}) {
+  const on = slot > 0;
+  return (
+    <label
+      className={cn(
+        '-mx-2 flex min-h-13 cursor-pointer items-center gap-3 px-2 py-2 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
+        HOVER_WASH,
+      )}
+    >
+      <input type="checkbox" checked={on} onChange={onToggle} className="sr-only" />
+      <span
+        aria-hidden
+        className={cn(
+          'grid size-6 flex-none place-items-center border-2 border-ink',
+          on ? 'on-highlighter' : 'bg-card',
+        )}
+      >
+        {on && <Check className="size-4" strokeWidth={3} />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block text-lg leading-snug', on && 'font-semibold')}>{title}</span>
+        {note && <span className="block text-sm text-muted-foreground">{note}</span>}
+      </span>
+      {on && (
+        <span className="font-display text-lg">
+          <span className="sr-only">Song </span>#{slot}
+        </span>
+      )}
+    </label>
   );
 }
 
@@ -752,14 +956,14 @@ function SetlistRow({
   title,
   note,
   disabled,
-  onToggle,
+  onRemove,
 }: {
   id: number;
   n: number;
   title: string;
   note?: string;
   disabled: boolean;
-  onToggle: () => void;
+  onRemove: () => void;
 }) {
   const collapse = useCollapse();
   // A row on its way out has already left the order, so it mustn't be dragged.
@@ -804,12 +1008,19 @@ function SetlistRow({
           <GripVertical className="size-5" />
         </button>
         <span className="w-6 shrink-0 text-right font-display">{n}</span>
-        <div className="min-w-0 flex-1">
-          {/* The whole row washes on hover, handle and number too, so this part doesn't add its own. */}
-          <SwitchRow on note={note} disabled={disabled} onClick={onToggle} className="hover:bg-transparent">
-            {title}
-          </SwitchRow>
-        </div>
+        <span className="min-w-0 flex-1 py-2 pl-1">
+          {title}
+          {note && <span className="block text-sm text-muted-foreground">{note}</span>}
+        </span>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onRemove}
+          aria-label={`Remove ${title}`}
+          className="grid size-11 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-destructive disabled:opacity-40"
+        >
+          <X className="size-5" />
+        </button>
       </div>
     </motion.li>
   );
