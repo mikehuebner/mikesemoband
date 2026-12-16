@@ -21,7 +21,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { createFileRoute, Link, notFound, useRouter } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { Check, Copy, GripVertical, ListChecks, Search, X } from 'lucide-react';
+import { Check, Copy, GripVertical, ListChecks, Search, Shuffle, X } from 'lucide-react';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -32,7 +32,7 @@ import { SwitchRow } from '@/components/SwitchRow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
-import { HOVER_WASH, useCollapse, useFloat, usePress } from '@/lib/list-motion';
+import { HOVER_WASH, useCollapse, useFloat } from '@/lib/list-motion';
 import { SPRING } from '@/lib/motion';
 import { FAN_PICK, formatTime, formatWhen, localDateTime, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
 import type { ShowChange } from '@/server/vote';
@@ -429,15 +429,17 @@ function Results({ data, onBoard = false }: { data: Data; onBoard?: boolean }) {
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-// The ballot. Picked songs sit in their own list on top, with the open spots shown, so it's
-// obvious what fans will see. Changes only count once saved, and can be made mid-vote: a song
-// taken off loses its votes (those phones get to vote again), and a song put on starts at 0.
+// The ballot, numbered, with the open spots shown, so it's obvious what fans will see. Songs go
+// on in the same sheet as the setlist's: a checklist of every song with a search on top. Changes
+// only count once saved, and can be made mid-vote: a song taken off loses its votes (those
+// phones get to vote again), and a song put on starts at 0.
 function SongPicker({ data }: { data: Data }) {
   const { change, busy, error } = useChange(data.show.id);
   const collapse = useCollapse();
   const float = useFloat();
   const saved = data.ballot.map((s) => s.id);
   const [chosen, setChosen, undo, overtaken] = useDraft(saved);
+  const [picking, setPicking] = useState(false);
   // Ballot songs can have been hidden from the song list since, so look titles up in both.
   const titles = new Map([...data.songs, ...data.ballot].map((s) => [s.id, s.title]));
   const votesFor = new Map(data.ballot.map((s) => [s.id, s.votes]));
@@ -445,6 +447,16 @@ function SongPicker({ data }: { data: Data }) {
   const dirty = chosen.join() !== saved.join();
   const inSet = new Set(data.setlist.map((s) => s.id));
   const rest = data.songs.filter((s) => !chosen.includes(s.id));
+  // A ballot song hidden from the song list since still needs a way off.
+  const catalog = [...new Set([...data.songs.map((s) => s.id), ...saved])];
+  const title = (id: number) => titles.get(id) ?? 'Unknown song';
+  const remove = (id: number) => setChosen((c) => c.filter((x) => x !== id));
+  // A full ballot takes nothing more, so Enter in the search can't overfill it either.
+  const toggle = (id: number) =>
+    setChosen((c) => {
+      if (c.includes(id)) return c.filter((x) => x !== id);
+      return c.length < MAX_SONGS ? [...c, id] : c;
+    });
   // The band can put a setlist song on the ballot by hand, but random never does.
   const randomPool = rest.filter((s) => !inSet.has(s.id));
   // Votes that saving would clear, for songs taken off in this edit.
@@ -459,8 +471,7 @@ function SongPicker({ data }: { data: Data }) {
     return [votes ? plural(votes, 'vote') : '', inSet.has(id) ? IN_SETLIST : ''].filter(Boolean).join(' • ');
   };
 
-  // Rows and notes come and go with useCollapse, so nothing pops. Gaps are
-  // padding inside each item (pr-1 leaves room for a row's shadow), never `gap`.
+  // Rows come and go with useCollapse, so nothing pops.
   return (
     <section id="ballot" className="mb-8 scroll-mt-20">
       <div className="mb-3 flex items-baseline justify-between gap-3">
@@ -478,71 +489,73 @@ function SongPicker({ data }: { data: Data }) {
         )}
       </AnimatePresence>
 
-      <h3 className="mb-2 text-sm font-semibold tracking-wide uppercase">On the ballot</h3>
-      <ul className="mb-1">
+      <div className="flex gap-2">
+        <Button size="lg" className="h-12 flex-1 text-lg" onClick={() => setPicking(true)}>
+          <ListChecks aria-hidden className="size-5" />
+          Pick songs
+        </Button>
+        {/* Fills only the open spots and keeps the band's own picks. Nothing saves until they
+            tap Save, so they can look the songs over first. */}
+        <Button
+          size="lg"
+          variant="outline"
+          className="h-12"
+          disabled={full || !randomPool.length}
+          onClick={() =>
+            // A Set, because two quick taps can both draw from the same pool.
+            setChosen((c) => [...new Set([...c, ...randomPicks(randomPool, MAX_SONGS - c.length).map((s) => s.id)])])
+          }
+        >
+          <Shuffle aria-hidden />
+          Random
+        </Button>
+      </div>
+
+      <ol className={cn(PANEL, 'mt-3 p-2')}>
         <AnimatePresence initial={false}>
-          {chosen.map((id) => (
+          {chosen.map((id, i) => (
             <motion.li key={id} {...collapse}>
-              <div className="pr-1 pb-2">
-                <SongRow
-                  title={titles.get(id) ?? 'Unknown song'}
-                  on
-                  note={note(id)}
-                  onClick={() => setChosen((c) => c.filter((x) => x !== id))}
-                />
+              <div className={cn('flex items-center gap-1', HOVER_WASH)}>
+                <span className="w-8 shrink-0 text-right font-display">{i + 1}</span>
+                <span className="min-w-0 flex-1 py-2 pl-2">
+                  {title(id)}
+                  {note(id) && <span className="block text-sm text-muted-foreground">{note(id)}</span>}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => remove(id)}
+                  aria-label={`Remove ${title(id)}`}
+                  className="grid size-11 shrink-0 place-items-center text-muted-foreground transition-colors hover:text-destructive"
+                >
+                  <X className="size-5" />
+                </button>
               </div>
             </motion.li>
           ))}
           {Array.from({ length: MAX_SONGS - chosen.length }, (_, i) => (
             <motion.li key={`spot-${i}`} {...collapse}>
-              <div className="pr-1 pb-2">
-                <div className="border-2 border-dashed border-ink/40 px-3 py-3 text-muted-foreground">Open spot</div>
+              <div className="flex items-center gap-1 text-muted-foreground">
+                <span className="w-8 shrink-0 text-right font-display">{chosen.length + i + 1}</span>
+                <span className="min-h-11 flex-1 py-2.5 pl-2 italic">Open spot</span>
               </div>
             </motion.li>
           ))}
         </AnimatePresence>
-      </ul>
-      {/* Fills only the open spots and keeps the band's own picks. Nothing saves until they
-          tap Save, so they can look the songs over first. */}
-      <AnimatePresence initial={false}>
-        {!full && randomPool.length > 0 && (
-          <motion.div key="random" {...collapse}>
-            <div className="pr-1 pb-1">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  // A Set, because two quick taps can both draw from the same pool.
-                  setChosen((c) => [
-                    ...new Set([...c, ...randomPicks(randomPool, MAX_SONGS - c.length).map((s) => s.id)]),
-                  ])
-                }
-              >
-                Pick at random
-              </Button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </ol>
 
-      <h3 className="mt-6 mb-2 text-sm font-semibold tracking-wide uppercase">Not on the ballot</h3>
-      <ul>
-        <AnimatePresence initial={false}>
-          {rest.map((s) => (
-            <motion.li key={s.id} {...collapse}>
-              <div className="pr-1 pb-2">
-                <SongRow
-                  title={s.title}
-                  on={false}
-                  note={note(s.id)}
-                  disabled={full}
-                  onClick={() => setChosen((c) => [...c, s.id])}
-                />
-              </div>
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </ul>
+      {/* Ticks change the unsaved ballot, so closing the sheet just leaves Save to tap. */}
+      <Sheet open={picking} onOpenChange={setPicking}>
+        <SongSheet
+          heading="Ballot songs"
+          count={full ? `${MAX_SONGS} of ${MAX_SONGS}. Untick one to swap.` : `${chosen.length} of ${MAX_SONGS}`}
+          full={full}
+          catalog={catalog}
+          picked={chosen}
+          title={title}
+          note={note}
+          onToggle={toggle}
+        />
+      </Sheet>
 
       {/* Undo and Save float at the bottom of the screen while the ballot has unsaved changes, so
           they're in reach anywhere in the list. A failed save's error floats just above them,
@@ -775,6 +788,8 @@ function Setlist({ data }: { data: Data }) {
 
       <Sheet open={picking !== null} onOpenChange={(open) => !open && closeSheet()}>
         <SongSheet
+          heading="Pick songs"
+          count={`${(picking ? picking.ids : order).filter((id) => id !== FAN_PICK).length} playing`}
           catalog={catalog}
           picked={picking ? picking.ids : order}
           title={title}
@@ -790,14 +805,21 @@ function Setlist({ data }: { data: Data }) {
 }
 
 // Every song as one checklist, A to Z, with a search that narrows it in place. A ticked song
-// shows its spot in the set; a newly ticked one goes on the end.
+// shows its spot in the list; a newly ticked one goes on the end. Once `full`, only ticked songs
+// can be changed.
 function SongSheet({
+  heading,
+  count,
+  full = false,
   catalog,
   picked,
   title,
   note,
   onToggle,
 }: {
+  heading: string;
+  count: string;
+  full?: boolean;
   catalog: number[];
   picked: number[];
   title: (id: number) => string;
@@ -815,27 +837,27 @@ function SongSheet({
     >
       <div className="flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-3">
         <div>
-          <SheetTitle className="font-display text-2xl leading-tight">Pick songs</SheetTitle>
-          <SheetDescription className="text-sm text-muted-foreground">
-            {picked.filter((id) => id !== FAN_PICK).length} playing
-          </SheetDescription>
+          <SheetTitle className="font-display text-2xl leading-tight">{heading}</SheetTitle>
+          <SheetDescription className="text-sm text-muted-foreground">{count}</SheetDescription>
         </div>
         <SheetClose render={<Button size="lg" className="h-11 px-5 text-lg" />}>Done</SheetClose>
       </div>
       {/* Its own component inside the popup, so the search starts empty each time it opens. */}
-      <SongSearch catalog={catalog} picked={picked} title={title} note={note} onToggle={onToggle} />
+      <SongSearch full={full} catalog={catalog} picked={picked} title={title} note={note} onToggle={onToggle} />
     </SheetContent>
   );
 }
 
 // The search box and the checklist it narrows.
 function SongSearch({
+  full,
   catalog,
   picked,
   title,
   note,
   onToggle,
 }: {
+  full: boolean;
   catalog: number[];
   picked: number[];
   title: (id: number) => string;
@@ -889,7 +911,13 @@ function SongSearch({
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {shown.map((id) => (
           <li key={id} className="border-b-2 border-dashed border-ink/20 last:border-b-0">
-            <PickRow title={title(id)} note={note(id)} slot={picked.indexOf(id) + 1} onToggle={() => onToggle(id)} />
+            <PickRow
+              title={title(id)}
+              note={note(id)}
+              slot={picked.indexOf(id) + 1}
+              disabled={full && !picked.includes(id)}
+              onToggle={() => onToggle(id)}
+            />
           </li>
         ))}
         {searching && !shown.length && (
@@ -912,22 +940,24 @@ function PickRow({
   title,
   note,
   slot,
+  disabled,
   onToggle,
 }: {
   title: string;
   note?: string;
   slot: number;
+  disabled: boolean;
   onToggle: () => void;
 }) {
   const on = slot > 0;
   return (
     <label
       className={cn(
-        '-mx-2 flex min-h-13 cursor-pointer items-center gap-3 px-2 py-2 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-        HOVER_WASH,
+        '-mx-2 flex min-h-13 items-center gap-3 px-2 py-2 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
+        disabled ? 'opacity-40' : cn('cursor-pointer', HOVER_WASH),
       )}
     >
-      <input type="checkbox" checked={on} onChange={onToggle} className="sr-only" />
+      <input type="checkbox" checked={on} disabled={disabled} onChange={onToggle} className="sr-only" />
       <span
         aria-hidden
         className={cn(
@@ -1023,53 +1053,6 @@ function SetlistRow({
         </button>
       </div>
     </motion.li>
-  );
-}
-
-// One song in the ballot picker. It works like a real button: held down, it sinks into its
-// ink shadow and gives a little under your thumb, then springs back. With reduced motion only
-// the shadow changes.
-function SongRow({
-  title,
-  on,
-  note,
-  disabled,
-  onClick,
-}: {
-  title: string;
-  on: boolean;
-  note?: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  const press = usePress();
-  return (
-    <motion.button
-      type="button"
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={onClick}
-      {...press}
-      className={cn(
-        'flex w-full items-center gap-3 border-2 border-ink px-3 py-2.5 text-left shadow-[3px_3px_0_var(--ink)] transition-[background-color,box-shadow,translate] duration-100 enabled:active:shadow-[1px_1px_0_var(--ink)] disabled:opacity-40 motion-safe:enabled:active:translate-x-[2px] motion-safe:enabled:active:translate-y-[2px]',
-        on ? 'on-highlighter font-display text-lg' : cn('bg-card', !disabled && HOVER_WASH),
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn(
-          'grid size-6 shrink-0 place-items-center border-2 border-ink',
-          on ? 'bg-ink text-highlighter' : 'bg-card',
-        )}
-      >
-        {on && <Check className="size-4" strokeWidth={3} />}
-      </span>
-      <span className="flex-1">
-        {title}
-        {note && <span className="block font-sans text-sm font-normal">{note}</span>}
-      </span>
-      <span className="text-sm font-normal">{on ? 'Remove' : 'Add'}</span>
-    </motion.button>
   );
 }
 
