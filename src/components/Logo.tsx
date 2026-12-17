@@ -4,9 +4,10 @@ import animatedLogoUrl from '@/assets/logo-animated.svg';
 import logoUrl from '@/assets/logo.svg';
 import { site } from '@/lib/site';
 
-// Traced from the band's hand-drawn lemon logo. The animated version is built
-// by scripts/animate-logo.py; edit logo.svg, then re-run it. Browsers don't
-// reliably pass reduced-motion into SVG images, so the page picks the file.
+// Traced from the band's hand-drawn lemon logo. logo-animated.svg is logo.svg
+// plus a <style> block that draws each highlighter swipe on in turn, so keep the
+// two in sync. Browsers don't reliably pass reduced-motion into SVG images, so
+// the page picks the file.
 export function Logo({ className }: { className?: string }) {
   return (
     <picture>
