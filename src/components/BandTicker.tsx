@@ -12,7 +12,7 @@ import { Doodle } from '@/components/Scrapbook';
 import { Button } from '@/components/ui/button';
 import { reducedMotion, wrap } from '@/lib/motion';
 
-const PX_PER_SECOND = 28;
+const PX_PER_SECOND = 38;
 
 export function BandTicker({ bands, lobster }: { bands: string[]; lobster: boolean }) {
   const [paused, setPaused] = useState(false);
