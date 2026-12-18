@@ -88,10 +88,12 @@ export function PhotoStack({ photos }: { photos: Photo[] }) {
     if (!card || !oldTop) return;
     busy.current = true;
     // The old top card goes inert (and some browsers blur it then), so note focus
-    // first and carry it over to the new top card.
+    // first and carry it over to the new top card. A tap leaves the photo focused while
+    // the pile keeps flipping, so without preventScroll each flip would yank the page
+    // back up to the hero after scrolling away.
     const hadFocus = oldTop.contains(document.activeElement);
     const refocus = () => {
-      if (hadFocus) cards.current[after]?.querySelector('button')?.focus();
+      if (hadFocus) cards.current[after]?.querySelector('button')?.focus({ preventScroll: true });
     };
     shown.current = after;
     if (reducedMotion()) {
