@@ -4,7 +4,7 @@ import { PauseIcon, PlayIcon } from 'lucide-react';
 // Each strip is a real scroll strip: the roll just moves its scroll position, so swiping,
 // trackpads and arrow keys all work. The names are in it three times and the position is
 // kept around the middle copy, so there's never an end to scroll off. Hovering or focusing
-// a strip holds it, touching one pauses both until "roll the tape", and the button pauses
+// a strip holds it, touching one pauses both until the play button, and the button pauses
 // everything (WCAG 2.2.2). Reduced motion: no roll; the strips still swipe.
 import { useEffect, useRef, useState } from 'react';
 
@@ -27,9 +27,14 @@ export function BandTicker({ bands, lobster }: { bands: string[]; lobster: boole
       </div>
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <Button variant="outline" onClick={() => setPaused((p) => !p)} className="motion-reduce:hidden">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={paused ? 'Roll the tape' : 'Pause the tape'}
+          onClick={() => setPaused((p) => !p)}
+          className="motion-reduce:hidden"
+        >
           {paused ? <PlayIcon /> : <PauseIcon />}
-          {paused ? 'roll the tape' : 'pause the tape'}
         </Button>
         {/* Easter egg for our Rock Lobster cover. Stuck on below the tape, never in it:
             the tape loops, so in it the line would land mid-list. */}
