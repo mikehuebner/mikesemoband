@@ -53,13 +53,13 @@ const nav = [
 
 const vars = (v: Record<string, string>) => v as CSSProperties;
 
-// Where each burst star flies to, its delay and its colour.
+// Where each burst star flies to, its delay, its colour and which hand-drawn star it is.
 const stars = [
-  ['-38px', '-15px', '0ms', 'text-pen-purple'],
-  ['34px', '-16px', '80ms', 'text-marker-red'],
-  ['-30px', '18px', '160ms', 'text-pen-blue'],
-  ['40px', '16px', '60ms', 'text-marker-orange'],
-];
+  ['-38px', '-15px', '0ms', 'text-pen-purple', 0],
+  ['34px', '-16px', '80ms', 'text-marker-red', 1],
+  ['-30px', '18px', '160ms', 'text-pen-blue', 2],
+  ['40px', '16px', '60ms', 'text-marker-orange', 0],
+] as const;
 
 const notes = [
   ['♪', '15%', '0ms', '-6px', 'text-pen-purple'],
@@ -69,9 +69,9 @@ const notes = [
 
 function NavProp({ prop, pen }: Pick<(typeof nav)[number], 'prop' | 'pen'>) {
   if (prop === 'stars')
-    return stars.map(([x, y, delay, color]) => (
+    return stars.map(([x, y, delay, color, variant]) => (
       <span key={x} className={cn('nav-star', color)} style={vars({ '--x': x, '--y': y, '--delay': delay })}>
-        <Doodle kind="star" className="size-full fill-current" />
+        <Doodle kind="star" variant={variant} className="size-full" />
       </span>
     ));
   // Circled in pen and ticked, like marking your pick on a ballot.
@@ -286,11 +286,20 @@ export function SiteHeader() {
               >
                 Book us!!
               </Link>
-              <Doodle kind="star" className="absolute -bottom-12 left-16 size-8 rotate-12 text-pen-purple" />
+              <Doodle
+                kind="star"
+                variant={2}
+                className="absolute -bottom-12 left-16 size-8 rotate-12 text-pen-purple"
+              />
             </div>
 
             <div className="mt-auto pt-16 pr-5 pb-6 pl-14">
-              <p className="font-display text-lg text-pen-purple">follow along ♥</p>
+              <p className="font-display text-lg text-pen-purple">
+                follow{' '}
+                <span className="whitespace-nowrap">
+                  along <Doodle kind="heart" variant={1} className="inline-block size-[1em] align-[-0.1em]" />
+                </span>
+              </p>
               <SocialLinks className="-ml-2" />
             </div>
           </SheetContent>

@@ -207,14 +207,14 @@ function OpensPoster({ page }: { page: Page }) {
 // Doodles that burst out of the thanks sticker as it lands: where each flies to (px from the
 // centre) and how it spins.
 const BURST = [
-  { kind: 'star', x: -150, y: -60, r: -40, color: 'text-highlighter' },
-  { kind: 'heart', x: -110, y: 50, r: -25, color: 'text-marker-red' },
-  { kind: 'star', x: -40, y: -80, r: 30, color: 'text-pen-purple' },
-  { kind: 'heart', x: 30, y: 75, r: 20, color: 'text-pen-purple' },
-  { kind: 'star', x: 90, y: -75, r: 45, color: 'text-marker-red' },
-  { kind: 'heart', x: 140, y: -20, r: 25, color: 'text-highlighter' },
-  { kind: 'star', x: 120, y: 60, r: -30, color: 'text-marker-orange' },
-  { kind: 'star', x: -70, y: 85, r: 50, color: 'text-marker-orange' },
+  { kind: 'star', variant: 0, x: -150, y: -60, r: -40, color: 'text-highlighter' },
+  { kind: 'heart', variant: 0, x: -110, y: 50, r: -25, color: 'text-marker-red' },
+  { kind: 'star', variant: 1, x: -40, y: -80, r: 30, color: 'text-pen-purple' },
+  { kind: 'heart', variant: 1, x: 30, y: 75, r: 20, color: 'text-pen-purple' },
+  { kind: 'star', variant: 2, x: 90, y: -75, r: 45, color: 'text-marker-red' },
+  { kind: 'heart', variant: 2, x: 140, y: -20, r: 25, color: 'text-highlighter' },
+  { kind: 'star', variant: 0, x: 120, y: 60, r: -30, color: 'text-marker-orange' },
+  { kind: 'star', variant: 1, x: -70, y: 85, r: 50, color: 'text-marker-orange' },
 ] as const;
 
 // "Thanks for voting!" Right after a vote it gets slapped down onto the page, overshooting a
@@ -246,7 +246,7 @@ function Thanks({ celebrate }: { celebrate: boolean }) {
               animate={{ x: d.x, y: d.y, scale: [0, 1.2, 0.8], opacity: [1, 1, 0], rotate: d.r }}
               transition={{ duration: 0.9, delay: 0.18, ease: 'easeOut' }}
             >
-              <Doodle kind={d.kind} className="size-full" />
+              <Doodle kind={d.kind} variant={d.variant} className="size-full" />
             </motion.span>
           ))}
         </div>

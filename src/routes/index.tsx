@@ -67,8 +67,12 @@ function Home() {
     <main className="overflow-x-clip">
       <section className="relative border-b-2 border-ink paper">
         <Doodle kind="star" className="absolute top-8 right-[8%] size-10 text-pen-purple" />
-        <Doodle kind="heart" className="absolute bottom-10 left-[46%] hidden size-9 text-pen-blue md:block" />
-        <Doodle kind="star" className="absolute bottom-6 left-6 size-7 rotate-12 text-pen-blue" />
+        <Doodle
+          kind="heart"
+          variant={1}
+          className="absolute bottom-10 left-[46%] hidden size-9 text-pen-blue md:block"
+        />
+        <Doodle kind="star" variant={1} className="absolute bottom-6 left-6 size-7 rotate-12 text-pen-blue" />
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-12 md:grid-cols-[1.15fr_0.85fr] md:py-20">
           <div>
             <Logo className="w-full max-w-lg -rotate-2" />
@@ -76,7 +80,10 @@ function Home() {
               <RansomText>Seattle&apos;s emo &amp; pop-punk tribute band</RansomText>
             </h1>
             <p className="mt-6 max-w-md -rotate-1 font-display text-xl text-pen-purple">
-              the songs you screamed along to in 2003, played loud and live ♥
+              the songs you screamed along to in 2003, played loud and{' '}
+              <span className="whitespace-nowrap">
+                live <Doodle kind="heart" variant={2} className="inline-block size-[1em] align-[-0.1em]" />
+              </span>
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-4">
               <a href="#shows" className={cn(buttonVariants({ size: 'lg' }), '-rotate-2 text-lg')}>

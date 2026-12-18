@@ -317,8 +317,8 @@ function PlayThis({ data }: { data: Data }) {
   return (
     <section className="mb-8">
       <div className="relative -rotate-1 border-2 border-ink on-highlighter px-4 py-5 text-center shadow-[5px_5px_0_var(--ink)]">
-        <Doodle kind="star" className="absolute -top-4 -left-3 size-9 rotate-[-14deg] text-marker-red" />
-        <Doodle kind="heart" className="absolute -right-2 -bottom-3 size-8 rotate-12 text-print-purple" />
+        <Doodle kind="star" variant={1} className="absolute -top-4 -left-3 size-9 rotate-[-14deg] text-marker-red" />
+        <Doodle kind="heart" variant={2} className="absolute -right-2 -bottom-3 size-8 rotate-12 text-print-purple" />
         <h2 className="text-xs font-black tracking-widest uppercase">{titles.length ? heading : 'Nobody voted'}</h2>
         <p className="mt-2 font-display text-4xl leading-none">
           {titles.length ? titles.join(' / ') : 'The fan pick is up to you'}
