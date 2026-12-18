@@ -5,6 +5,7 @@ import { HeadContent, Link, Scripts, createRootRoute } from '@tanstack/react-rou
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools';
 import { cn } from 'cn';
 
+import { DoodleBoil } from '@/components/Scrapbook';
 import { SectionHeading } from '@/components/SectionHeading';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
@@ -104,6 +105,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <div className="flex flex-1 flex-col">{children}</div>
         <SiteFooter />
         <VoteSticker />
+        <DoodleBoil />
         <TanStackDevtools
           config={{ position: 'bottom-right' }}
           plugins={[

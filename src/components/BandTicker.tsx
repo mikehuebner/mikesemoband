@@ -144,7 +144,8 @@ function Strip({ bands, n, paused, onTouch }: { bands: string[]; n: 1 | 2; pause
                 className="flex items-center gap-4 py-2 pr-4 font-display text-xl whitespace-nowrap sm:text-2xl"
               >
                 {band}
-                <Doodle kind="star" className="size-4 text-print-purple" />
+                {/* Still: the tape already moves, and a boil on every name is too busy. */}
+                <Doodle kind="star" still className="size-4 text-print-purple" />
               </li>
             )),
           )}

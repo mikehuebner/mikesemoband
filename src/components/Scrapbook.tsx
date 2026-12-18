@@ -52,10 +52,29 @@ const hearts = [
 // Inline style so a fill class on the <svg> can't flatten the two tones.
 const heartCentre = { fill: 'color-mix(in oklab, currentColor 40%, white)' };
 
+// The logo's ink boil (src/assets/logo-animated.svg): noise that reseeds eight times a second,
+// so the pen lines never sit still. Rendered once per page, and stars and hearts point at it by
+// id. It sits on the <svg> box, so the wobble is the same few pixels at any doodle size.
+const boil = 'motion-safe:[filter:url(#doodle-boil)]';
+
+export function DoodleBoil() {
+  return (
+    // Not display:none, which would stop browsers rendering the filter.
+    <svg aria-hidden className="absolute size-0">
+      <filter id="doodle-boil" x="-20%" y="-20%" width="140%" height="140%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves={1} seed={1}>
+          <animate attributeName="seed" values="1;2;3;4" dur=".5s" calcMode="discrete" repeatCount="indefinite" />
+        </feTurbulence>
+        <feDisplacementMap in="SourceGraphic" scale={3} />
+      </filter>
+    </svg>
+  );
+}
+
 type DoodleProps = { className?: string } & (
   | { kind: 'arrow' }
   /** `variant` picks which of the three hand-drawn stars or hearts. */
-  | { kind: 'star' | 'heart'; variant?: DoodleVariant }
+  | { kind: 'star' | 'heart'; variant?: DoodleVariant; /** Skip the boil. */ still?: boolean }
 );
 
 export function Doodle(props: DoodleProps) {
@@ -63,7 +82,7 @@ export function Doodle(props: DoodleProps) {
   if (props.kind === 'heart') {
     const heart = hearts[props.variant ?? 0];
     return (
-      <svg viewBox="0 0 100 100" aria-hidden className={cn('pointer-events-none', className)}>
+      <svg viewBox="0 0 100 100" aria-hidden className={cn('pointer-events-none', !props.still && boil, className)}>
         <path d={heart.rim} style={{ fill: 'currentColor' }} />
         <path d={heart.centre} style={heartCentre} />
       </svg>
@@ -77,7 +96,11 @@ export function Doodle(props: DoodleProps) {
     <svg
       viewBox={line.viewBox}
       aria-hidden
-      className={cn('pointer-events-none fill-none stroke-current', className)}
+      className={cn(
+        'pointer-events-none fill-none stroke-current',
+        props.kind === 'star' && !props.still && boil,
+        className,
+      )}
       strokeWidth={line.width}
       strokeLinecap="round"
       strokeLinejoin="round"
