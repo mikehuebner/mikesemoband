@@ -1,4 +1,4 @@
-// Every public page. Add new pages here; /vote and /backstage stay out (they're noindex).
+// Every public page. Add new pages here; /app, /vote and /backstage stay out (they're noindex).
 import { createFileRoute } from '@tanstack/react-router';
 
 import { absoluteUrl } from '@/lib/head';
