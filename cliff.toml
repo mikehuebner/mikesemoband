@@ -25,10 +25,10 @@ sort_commits = "newest"
 # The hidden numbers set the order of the groups.
 commit_parsers = [
   { field = "merge_commit", pattern = "true", skip = true },
-  { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
-  { message = "^feat", group = "<!-- 1 -->Features" },
-  { message = "^fix", group = "<!-- 2 -->Fixes" },
-  { message = "^perf", group = "<!-- 3 -->Performance" },
-  { message = "^(refactor|chore|test|docs|build|ci|style)(\\(|!|:)", group = "<!-- 4 -->Maintenance" },
-  { message = ".*", group = "<!-- 5 -->Other changes" },
+  { field = "breaking", pattern = "true", group = "<!-- 0 -->💥 Breaking changes" },
+  { message = "^feat", group = "<!-- 1 -->✨ Features" },
+  { message = "^fix", group = "<!-- 2 -->🐛 Fixes" },
+  { message = "^perf", group = "<!-- 3 -->⚡️ Performance" },
+  { message = "^(refactor|chore|test|docs|build|ci|style)(\\(|!|:)", group = "<!-- 4 -->🧹 Maintenance" },
+  { message = ".*", group = "<!-- 5 -->📝 Other changes" },
 ]
