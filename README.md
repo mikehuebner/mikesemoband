@@ -42,12 +42,12 @@ Before the first deploy:
 
 The pile of photos at the top of the home page and the member list are edited at `/backstage/photos` and `/backstage/members` (band only). Changes show on the next page load; there's no build or deploy. Photos are shrunk to a JPEG on the phone before upload, stored in R2 under a random ID, and resized by Cloudflare Images at `/img/<id>?w=400|800|1200`. The free Images plan covers 5,000 sizes a month and never bills; past that, the original is sent instead. Removed photos wait in the trash for 30 days.
 
-Each photo also gets a tiny placeholder at upload, saved in D1 and sent inside the page, so a blurred version shows straight away and the photo fades in over it. It costs one more Images size per photo, once. Apply `migrations/0005_photo_placeholders.sql` before this code reaches `main`, or the home page shows no photos or members. Photos from before it get their placeholders, ten at a time, whenever someone opens the Photos tab in Backstage.
+Each photo also gets a tiny placeholder at upload, saved in D1 and sent inside the page, so a blurred version shows straight away and the photo fades in over it. It costs one more Images size per photo, once. Apply `migrations/0005_photo_placeholders.sql` before publishing the release with this code, or the home page shows no photos or members. Photos from before it get their placeholders, ten at a time, whenever someone opens the Photos tab in Backstage.
 
 Before the first deploy:
 
 1. Create the R2 bucket `mikesemoband-photos`.
-2. Apply `migrations/0003_photos.sql` with the same `cf d1 migrations apply` command as above, before this code reaches `main`. Deploys don't run migrations, and until then the home page shows no photos or members. The migration adds the current members, so they show straight away.
+2. Apply `migrations/0003_photos.sql` with the same `cf d1 migrations apply` command as above, before publishing the release with this code. Deploys don't run migrations, and until then the home page shows no photos or members. The migration adds the current members, so they show straight away.
 3. Protect `/backstage` with a Cloudflare Access application, and set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Without them, Backstage stays locked.
 
 To try it locally, run `pnpm exec cf d1 migrations apply <database-id> --local`. Backstage is open in `pnpm dev`, and local R2 and Images work without an account.
@@ -56,7 +56,7 @@ To try it locally, run `pnpm exec cf d1 migrations apply <database-id> --local`.
 
 The YouTube videos next to the shows on the home page are edited at `/backstage/videos`: paste a link, add a caption, reorder or remove. Only the video ID and caption are saved, in the messages database. The home page shows each video's thumbnail and loads YouTube's player only when someone presses play, so videos don't slow the page. With no videos it shows two placeholders.
 
-Apply `migrations/0006_videos.sql` with the same `cf d1 migrations apply` command as above before this code reaches `main`. Until then the home page shows the placeholders and the Videos tab fails to load.
+Apply `migrations/0006_videos.sql` with the same `cf d1 migrations apply` command as above before publishing the release with this code. Until then the home page shows the placeholders and the Videos tab fails to load.
 
 ## The band's app
 
@@ -66,8 +66,18 @@ Apply `migrations/0006_videos.sql` with the same `cf d1 migrations apply` comman
 
 Songs, shows and their setlists, votes, suggestions and visits live in their own D1 database, `mikesemoband-shows` (`SHOWS_DB` in `cloudflare.config.ts`), apart from booking messages. To set it up, create the database, put its ID in `cloudflare.config.ts`, then run `pnpm exec cf d1 migrations apply <shows-database-id> --dir migrations-shows` (add `--local` for `pnpm dev`). Without `--dir` the command applies the messages migrations instead. `migrations/0002_vote.sql` and `0004_songs.sql` are from before the move and stay so the messages database's migration history still matches.
 
-Voting is switched on per show, on its Fan vote tab in backstage, and is off for new shows. Apply `migrations-shows/0003_vote_on.sql` with the command above before this code reaches `main`. Until then no show can open a vote and the vote check behind the site's Vote links fails.
+Voting is switched on per show, on its Fan vote tab in backstage, and is off for new shows. Apply `migrations-shows/0003_vote_on.sql` with the command above before publishing the release with this code. Until then no show can open a vote and the vote check behind the site's Vote links fails.
 
 ## Deploys
 
-Every push to `main` runs lint, typecheck and tests, then deploys to mikesemoband.com (`.github/workflows/deploy.yml`). You can also redeploy by hand from the Actions tab. Worker secrets are set once and survive deploys.
+Publishing a release on GitHub deploys it to mikesemoband.com. Pushing to `main` doesn't.
+
+1. Every push to `main` runs typecheck, lint and tests, then creates or refreshes one draft release with the changes since the last published one (`.github/workflows/release-draft.yml`). If a check fails, the draft stays on the last commit that passed.
+2. Apply any new migrations. Deploys don't run them.
+3. Press Publish on the draft. That tags its commit, and `.github/workflows/deploy.yml` checks, builds and deploys exactly that commit.
+
+A release is named by the Seattle date its draft was last refreshed, normally the day its newest change reached `main`, with `.2`, `.3` and so on for more releases that day. To give a waiting draft today's date, run Release draft from the Actions tab. Each refresh rewrites the draft's notes, so edit them just before publishing.
+
+To redeploy, run Deploy from the Actions tab with the version of a published release, or leave it empty for the latest. It never ships unreleased changes. Worker secrets are set once and survive deploys.
+
+Keep the Worker disconnected from this repo on Cloudflare (Settings > Builds). While connected, Cloudflare deploys every push to `main` itself, whatever these workflows do.

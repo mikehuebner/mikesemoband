@@ -1,4 +1,5 @@
-# Groups each release's changes by commit type. .github/workflows/deploy.yml names the release, by date.
+# Groups the draft release's changes by commit type. .github/workflows/release-draft.yml names the
+# release, by date.
 
 [changelog]
 body = """

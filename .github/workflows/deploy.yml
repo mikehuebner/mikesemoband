@@ -1,13 +1,17 @@
 name: Deploy
 
-# Every push to main deploys to mikesemoband.com (the domain is set in cloudflare.config.ts).
-# Run it by hand from the Actions tab to redeploy.
+# Publishing a release on GitHub deploys the commit it tags to mikesemoband.com (the domain is set in
+# cloudflare.config.ts). release-draft.yml writes the draft; pushing to main doesn't deploy.
+# Run it by hand from the Actions tab to redeploy a published release.
 on:
-  push:
-    branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release to redeploy, like 2026.12.30. Leave empty for the latest.
 
-# One deploy at a time; a newer push waits instead of cancelling a deploy halfway through.
+# One deploy at a time; a newer release waits instead of cancelling a deploy halfway through.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -20,7 +24,23 @@ jobs:
     env:
       CF_SEND_TELEMETRY: 'false'
     steps:
+      # A run by hand starts on main, so look up the release's tag instead of using that commit.
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          tag=$(gh release view ${TAG:+"$TAG"} --json tagName,isDraft --jq 'select(.isDraft | not) | .tagName')
+          if [ -z "$tag" ]; then
+            echo "::error::$TAG is still a draft. Publish it to deploy it."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
 
       - uses: pnpm/action-setup@v6
 
@@ -46,33 +66,3 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-  # One GitHub release per deploy that went out, named by Seattle date: 2026.12.13, then
-  # 2026.12.13.2 for a second deploy that day. Notes list the commits since the last release.
-  # Its own job, so only this step (not the npm packages above) can write to the repo.
-  release:
-    needs: deploy
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # A re-run of an already released commit isn't a new release.
-          if [ -n "$(git tag --points-at HEAD)" ]; then exit 0; fi
-          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
-          base=$(TZ=America/Los_Angeles date +%Y.%m.%d)
-          tag=$base n=1
-          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do n=$((n + 1)) tag="$base.$n"; done
-          # cliff.toml groups the commits by type. A checksummed binary, to keep npm out of this job.
-          cliff=git-cliff-2.14.2
-          curl -fsSL -o "$RUNNER_TEMP/cliff.tar.gz" "https://github.com/orhun/git-cliff/releases/download/v2.14.2/$cliff-x86_64-unknown-linux-gnu.tar.gz"
-          echo "24f397c733add5390fdceee3a2088588ab0d5f944ce00d34cb7029b888cf2db4  $RUNNER_TEMP/cliff.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/cliff.tar.gz" -C "$RUNNER_TEMP"
-          notes=$("$RUNNER_TEMP/$cliff/git-cliff" --tag "$tag" ${prev:+"$prev..HEAD"})
-          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes "$notes"
