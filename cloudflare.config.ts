@@ -31,6 +31,8 @@ export default defineConfig({
       // Cloudflare Images: free up to 5,000 different sizes a month, never billed on the Free plan.
       PHOTOS: bindings.r2({ name: 'mikesemoband-photos' }),
       IMAGES: bindings.images(),
+      // The Android app and both apps' version numbers, for /app (src/server/app-versions.functions.ts).
+      APPS: bindings.r2({ name: 'mikesemoband-apps' }),
       // Show-night vote (src/server/vote.ts): the band's shows come from Bandsintown.
       BANDSINTOWN_API_KEY: bindings.secret(),
       // /backstage sits behind Cloudflare Access. Team domain (e.g. "band.cloudflareaccess.com")

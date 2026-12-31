@@ -4,13 +4,16 @@ import { createFileRoute } from '@tanstack/react-router';
 import { SectionHeading } from '@/components/SectionHeading';
 import { buttonVariants } from '@/components/ui/button';
 import { site } from '@/lib/site';
+import { appVersionsFn } from '@/server/app-versions.functions';
 
 export const Route = createFileRoute('/app')({
+  loader: () => appVersionsFn(),
   head: () => ({ meta: [{ title: `Mixery Business • ${site.name}` }, { name: 'robots', content: 'noindex' }] }),
   component: AppPage,
 });
 
 function AppPage() {
+  const { android, ios } = Route.useLoaderData();
   return (
     <main className="flex-1 paper">
       <div className="mx-auto max-w-xl px-4 py-12">
@@ -22,6 +25,7 @@ function AppPage() {
           <a href="https://testflight.apple.com/join/pgD4emNZ" className={buttonVariants({ size: 'lg' })}>
             Get it on TestFlight
           </a>
+          {ios !== null && <p className="mt-3 text-sm">Version {ios}</p>}
           <ol className="mt-6 list-decimal space-y-2 pl-5">
             <li>
               Install{' '}
@@ -41,6 +45,7 @@ function AppPage() {
           <a href="https://apps.mikesemoband.com/mixery-business.apk" className={buttonVariants({ size: 'lg' })}>
             Download for Android
           </a>
+          {android !== null && <p className="mt-3 text-sm">Version {android}</p>}
           <ol className="mt-6 list-decimal space-y-2 pl-5">
             <li>Tap the button, then open the file when it’s done.</li>
             <li>If your phone asks, allow installs from your browser, then go back.</li>
