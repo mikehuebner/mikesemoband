@@ -60,7 +60,7 @@ Apply `migrations/0006_videos.sql` with the same `cf d1 migrations apply` comman
 
 ## The band's app
 
-`/app` is where the band downloads Mixery Business for Android. The page is noindex and nothing links to it, but anyone with the address can open it. The file lives in the R2 bucket `mikesemoband-apps`, which is public at `apps.mikesemoband.com`. The mixery-business repo's release workflow replaces it with each new Android build.
+`/app` is where the band gets Mixery Business: a public TestFlight link for iPhone and a download for Android. The page is noindex and nothing links to it, but anyone with the address can open it. The Android file lives in the R2 bucket `mikesemoband-apps`, which is public at `apps.mikesemoband.com`. The mixery-business repo's release workflow replaces it with each new Android build.
 
 ## Show-night vote
 
