@@ -34,6 +34,7 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { HOVER_WASH, useCollapse, useFloat } from '@/lib/list-motion';
 import { SPRING } from '@/lib/motion';
+import { site } from '@/lib/site';
 import { FAN_PICK, formatTime, formatWhen, localDateTime, localToDate, MAX_SONGS, randomPicks } from '@/lib/vote';
 import type { ShowChange } from '@/server/vote';
 import { backstageShowFn, changeShowFn } from '@/server/vote.functions';
@@ -128,6 +129,22 @@ function ShowDashboard() {
         <Link to="/vote/$eventId" params={{ eventId: show.id }} className="text-sm underline underline-offset-4">
           Fan page
         </Link>
+        <a
+          href={`https://www.bandsintown.com/e/${show.id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm underline underline-offset-4"
+        >
+          See on Bandsintown
+        </a>
+        <a
+          href={site.bandsintownEdit}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm underline underline-offset-4"
+        >
+          Edit on Bandsintown
+        </a>
       </div>
       {/* Always mounted, even empty, so screen readers announce it when it fills in. */}
       <p role="status" className={cn('text-sm text-destructive', data.behind && '-mt-4 mb-6')}>

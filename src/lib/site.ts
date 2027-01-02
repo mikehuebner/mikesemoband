@@ -23,6 +23,8 @@ export const site = {
     youtube: 'https://www.youtube.com/@mikesemoband',
     bandsintown: `https://www.bandsintown.com/a/${bandsintownId}`,
   },
+  // Where the band changes its shows, signed in to Bandsintown. It has no known address for one show.
+  bandsintownEdit: 'https://artists.bandsintown.com/artist/events/upcoming',
 } as const;
 
 // The home page shows a random few of these on every visit, so order doesn't matter.
