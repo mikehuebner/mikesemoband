@@ -21,6 +21,7 @@ import { Route as BackstageFansRouteImport } from './routes/backstage/fans'
 import { Route as BackstageMembersRouteImport } from './routes/backstage/members'
 import { Route as BackstagePhotosRouteImport } from './routes/backstage/photos'
 import { Route as BackstageSongsRouteImport } from './routes/backstage/songs'
+import { Route as BackstageSyncRouteImport } from './routes/backstage/sync'
 import { Route as BackstageVideosRouteImport } from './routes/backstage/videos'
 import { Route as ImgIdRouteImport } from './routes/img/$id'
 import { Route as VoteIndexRouteImport } from './routes/vote/index'
@@ -86,6 +87,11 @@ const BackstageSongsRoute = BackstageSongsRouteImport.update({
   path: '/backstage/songs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BackstageSyncRoute = BackstageSyncRouteImport.update({
+  id: '/backstage/sync',
+  path: '/backstage/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BackstageVideosRoute = BackstageVideosRouteImport.update({
   id: '/backstage/videos',
   path: '/backstage/videos',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/backstage/members': typeof BackstageMembersRoute
   '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/backstage/sync': typeof BackstageSyncRoute
   '/backstage/videos': typeof BackstageVideosRoute
   '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/backstage/members': typeof BackstageMembersRoute
   '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/backstage/sync': typeof BackstageSyncRoute
   '/backstage/videos': typeof BackstageVideosRoute
   '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/backstage/members': typeof BackstageMembersRoute
   '/backstage/photos': typeof BackstagePhotosRoute
   '/backstage/songs': typeof BackstageSongsRoute
+  '/backstage/sync': typeof BackstageSyncRoute
   '/backstage/videos': typeof BackstageVideosRoute
   '/img/$id': typeof ImgIdRoute
   '/vote/$eventId': typeof VoteEventIdRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/backstage/members'
     | '/backstage/photos'
     | '/backstage/songs'
+    | '/backstage/sync'
     | '/backstage/videos'
     | '/img/$id'
     | '/vote/$eventId'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/backstage/members'
     | '/backstage/photos'
     | '/backstage/songs'
+    | '/backstage/sync'
     | '/backstage/videos'
     | '/img/$id'
     | '/vote/$eventId'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/backstage/members'
     | '/backstage/photos'
     | '/backstage/songs'
+    | '/backstage/sync'
     | '/backstage/videos'
     | '/img/$id'
     | '/vote/$eventId'
@@ -231,6 +243,7 @@ export interface RootRouteChildren {
   BackstageMembersRoute: typeof BackstageMembersRoute
   BackstagePhotosRoute: typeof BackstagePhotosRoute
   BackstageSongsRoute: typeof BackstageSongsRoute
+  BackstageSyncRoute: typeof BackstageSyncRoute
   BackstageVideosRoute: typeof BackstageVideosRoute
   ImgIdRoute: typeof ImgIdRoute
   VoteEventIdRoute: typeof VoteEventIdRoute
@@ -324,6 +337,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BackstageSongsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/backstage/sync': {
+      id: '/backstage/sync'
+      path: '/backstage/sync'
+      fullPath: '/backstage/sync'
+      preLoaderRoute: typeof BackstageSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/backstage/videos': {
       id: '/backstage/videos'
       path: '/backstage/videos'
@@ -367,6 +387,7 @@ const rootRouteChildren: RootRouteChildren = {
   BackstageMembersRoute: BackstageMembersRoute,
   BackstagePhotosRoute: BackstagePhotosRoute,
   BackstageSongsRoute: BackstageSongsRoute,
+  BackstageSyncRoute: BackstageSyncRoute,
   BackstageVideosRoute: BackstageVideosRoute,
   ImgIdRoute: ImgIdRoute,
   VoteEventIdRoute: VoteEventIdRoute,

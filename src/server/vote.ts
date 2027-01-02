@@ -432,9 +432,10 @@ export async function changeShow(eventId: string, change: ShowChange, now: Date)
     ]);
   } else if (change.kind === 'setlist') {
     // Allowed any time, even during voting: it's only what the band plays anyway.
-    const active = await activeSongs();
-    const ids = [...new Set(change.songIds)].filter(
-      (id) => (id === FAN_PICK && show.voteOn) || active.some((s) => s.id === id),
+    // Songs the band stopped playing can stay in a set that has them. The pages don't offer them.
+    const songs = await allSongs();
+    const ids = [...new Set(change.songIds)].filter((id) =>
+      id === FAN_PICK ? show.voteOn : songs.some((s) => s.id === id),
     );
     if (ids.length > MAX_SETLIST) return { ok: false, error: `A setlist can have up to ${MAX_SETLIST} songs.` };
     // Saved even when empty: NULL would bring the fan pick back.
@@ -480,6 +481,16 @@ export async function addSong(title: string): Promise<Result> {
   const clean = title.replace(/\s+/g, ' ').trim();
   if (!clean || clean.length > MAX_SUGGESTION) return { ok: false, error: 'Type a song title.' };
   const { meta } = await env.SHOWS_DB.prepare('INSERT OR IGNORE INTO songs (title) VALUES (?)').bind(clean).run();
+  if (!meta.changes) return { ok: false, error: "That song's already on the list." };
+  return { ok: true };
+}
+
+export async function renameSong(id: number, title: string): Promise<Result> {
+  const clean = title.replace(/\s+/g, ' ').trim();
+  if (!clean || clean.length > MAX_SUGGESTION) return { ok: false, error: 'Type a song title.' };
+  const { meta } = await env.SHOWS_DB.prepare('UPDATE OR IGNORE songs SET title = ? WHERE id = ?')
+    .bind(clean, id)
+    .run();
   if (!meta.changes) return { ok: false, error: "That song's already on the list." };
   return { ok: true };
 }

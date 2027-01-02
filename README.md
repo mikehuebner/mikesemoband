@@ -68,6 +68,10 @@ Songs, shows and their setlists, votes, suggestions and visits live in their own
 
 Voting is switched on per show, on its Fan vote tab in backstage, and is off for new shows. Apply `migrations-shows/0003_vote_on.sql` with the command above before publishing the release with this code. Until then no show can open a vote and the vote check behind the site's Vote links fails.
 
+### The app
+
+The Mixery Business app reads and changes the same shows, sets, votes and songs through `POST /backstage/sync` (`src/server/app-sync.ts`). It signs in with Managed OAuth on the `/backstage` Access application: its two redirect URIs, `mixerybusiness://backstage/signed-in` and `mixerybusiness-dev://backstage/signed-in`, are allowed there, and a sign-in lasts 30 days. The Access policy decides who gets in, same as on the website.
+
 ## Deploys
 
 Publishing a release on GitHub deploys it to mikesemoband.com. Pushing to `main` doesn't.
