@@ -8,6 +8,7 @@ import {
   formatTime,
   localDay,
   localToDate,
+  opensBeforeItCloses,
   pickShow,
   randomPicks,
   suggestionKey,
@@ -51,9 +52,9 @@ test('localDay is the Pacific date, not the UTC one', () => {
 // The real first show: Sunset Tavern, 3pm.
 const show = { startsAt: '2027-01-09T15:00:00', voteOn: true };
 
-test('window: opens 24 h before the show, closes an hour in, or at the time the band picked', () => {
+test('window: opens 2 h before the show, closes an hour in, or at the time the band picked', () => {
   const { opensAt, closesAt } = voteWindow(show);
-  assert.equal(opensAt.toISOString(), '2027-01-08T23:00:00.000Z'); // Jan 8, 3pm
+  assert.equal(opensAt.toISOString(), '2027-01-09T21:00:00.000Z'); // 1pm
   assert.equal(closesAt.toISOString(), '2027-01-10T00:00:00.000Z'); // Jan 9, 4pm
   // A picked time moves only the cutoff, earlier or later than the default.
   const late = voteWindow({ ...show, voteEnds: '2027-01-09T17:15' });
@@ -67,13 +68,26 @@ test('window: opens 24 h before the show, closes an hour in, or at the time the 
   assert.equal(voteWindow({ ...show, voteEnds: '2027-01-02T16:00' }).closesAt.toISOString(), closesAt.toISOString());
 });
 
+test('window: opens when the band picked, which moves along with the show', () => {
+  const opens = (times: object) => voteWindow({ ...show, ...times }).opensAt.toISOString();
+  assert.equal(opens({ opensBefore: 24 * 60 }), '2027-01-08T23:00:00.000Z'); // Jan 8, 3pm
+  assert.equal(opens({ opensBefore: 0 }), '2027-01-09T23:00:00.000Z'); // showtime
+  assert.equal(opens({ opensBefore: -30 }), '2027-01-09T23:30:00.000Z'); // 30 min in
+  assert.equal(opens({ opensBefore: 30, startsAt: '2027-01-16T15:00:00' }), '2027-01-16T22:30:00.000Z');
+  assert.equal(opensBeforeItCloses({ ...show, opensBefore: -59 }), true);
+  assert.equal(opensBeforeItCloses({ ...show, opensBefore: -60 }), false);
+  // Opened 90 min in and closed 2 h in, then the show moved later: closing is back to 1 h in, so opening is too.
+  const moved = { opensBefore: -90, voteEnds: '2027-01-09T17:00', startsAt: '2027-01-09T18:00:00' };
+  assert.equal(opens(moved), '2027-01-10T00:00:00.000Z'); // 4pm
+});
+
 test('formatTime is the Pacific clock time', () => {
   assert.equal(formatTime(at('2027-01-09T23:30:00Z')), '3:30 PM');
 });
 
 test('voteState walks early → open → closed → over', () => {
-  assert.equal(voteState(show, at('2027-01-08T22:59:59Z')), 'early');
-  assert.equal(voteState(show, at('2027-01-08T23:00:00Z')), 'open');
+  assert.equal(voteState(show, at('2027-01-09T20:59:59Z')), 'early');
+  assert.equal(voteState(show, at('2027-01-09T21:00:00Z')), 'open');
   assert.equal(voteState(show, at('2027-01-09T23:59:59Z')), 'open');
   assert.equal(voteState(show, at('2027-01-10T00:00:00Z')), 'closed');
   assert.equal(voteState(show, at('2027-01-10T07:59:59Z')), 'closed'); // 11:59pm Pacific
@@ -81,7 +95,7 @@ test('voteState walks early → open → closed → over', () => {
 });
 
 test('the Close button closes voting early', () => {
-  assert.equal(voteState({ ...show, closedAt: '2027-01-09T20:00:00Z' }, at('2027-01-09T21:00:00Z')), 'closed');
+  assert.equal(voteState({ ...show, closedAt: '2027-01-09T21:30:00Z' }, at('2027-01-09T22:00:00Z')), 'closed');
 });
 
 test('the ballot can change until the deadline, even closed early, but not after', () => {
@@ -95,7 +109,7 @@ test('the ballot can change until the deadline, even closed early, but not after
 test('a show with voting switched off never opens, but still ends', () => {
   const off = { ...show, voteOn: false };
   assert.equal(voteState(off, at('2027-01-08T22:59:59Z')), 'off');
-  assert.equal(voteState(off, at('2027-01-09T20:00:00Z')), 'off');
+  assert.equal(voteState(off, at('2027-01-09T22:00:00Z')), 'off');
   assert.equal(voteState(off, at('2027-01-10T08:00:00Z')), 'over');
 });
 

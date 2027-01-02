@@ -10,12 +10,15 @@ import {
   FAN_PICK,
   localDay,
   localToDate,
+  MAX_OPENS_BEFORE_MIN,
   MAX_SONGS,
   MAX_SUGGESTION,
+  opensBeforeItCloses,
   randomPicks,
   suggestionKey,
   voteState,
   voteWinners,
+  type ShowTimes,
   type SongTally,
   voteWindow,
   type VoteState,
@@ -31,6 +34,7 @@ type ShowRow = {
   setlist: string | null;
   set_time: string | null;
   closed_at: string | null;
+  opens_before: number | null;
   vote_on: number;
 };
 export type Show = {
@@ -40,6 +44,7 @@ export type Show = {
   city: string;
   songIds: number[] | null;
   setlist: number[];
+  opensBefore: number | null;
   voteEnds: string | null;
   closedAt: string | null;
   voteOn: boolean;
@@ -54,6 +59,7 @@ const toShow = (r: ShowRow): Show => ({
   songIds: r.song_ids ? (JSON.parse(r.song_ids) as number[]) : null,
   // NULL means the band hasn't touched it: every show starts with just the fan pick.
   setlist: r.setlist ? (JSON.parse(r.setlist) as number[]) : [FAN_PICK],
+  opensBefore: r.opens_before,
   // shortcut: set_time once held when the band went on; it now holds when voting closes.
   // Renaming the column would need a migration for no change in behavior.
   voteEnds: r.set_time,
@@ -192,13 +198,22 @@ async function hasVoted(showId: string, device: string) {
 // keep the shows table fresh. Only the timing columns, to keep it cheap.
 export async function openVote(now: Date, device?: string) {
   const { results } = await env.SHOWS_DB.prepare(
-    'SELECT id, venue, starts_at, set_time, closed_at FROM shows WHERE starts_at >= ? AND vote_on = 1 ORDER BY starts_at',
+    'SELECT id, venue, starts_at, opens_before, set_time, closed_at FROM shows WHERE starts_at >= ? AND vote_on = 1 ORDER BY starts_at',
   )
     .bind(localDay(now))
-    .all<Pick<ShowRow, 'id' | 'venue' | 'starts_at' | 'set_time' | 'closed_at'>>();
+    .all<Pick<ShowRow, 'id' | 'venue' | 'starts_at' | 'opens_before' | 'set_time' | 'closed_at'>>();
   const show = results.find(
     (r) =>
-      voteState({ startsAt: r.starts_at, voteEnds: r.set_time, closedAt: r.closed_at, voteOn: true }, now) === 'open',
+      voteState(
+        {
+          startsAt: r.starts_at,
+          opensBefore: r.opens_before,
+          voteEnds: r.set_time,
+          closedAt: r.closed_at,
+          voteOn: true,
+        },
+        now,
+      ) === 'open',
   );
   if (!show) return null;
   const voted = device ? await hasVoted(show.id, device) : false;
@@ -404,6 +419,7 @@ const MAX_SETLIST = 40;
 export type ShowChange =
   | { kind: 'songs'; songIds: number[] }
   | { kind: 'setlist'; songIds: number[] }
+  | { kind: 'voteOpens'; before: number }
   | { kind: 'voteEnds'; at: string | null }
   | { kind: 'close'; closed: boolean }
   | { kind: 'voteOn'; on: boolean };
@@ -411,7 +427,7 @@ export type ShowChange =
 export async function changeShow(eventId: string, change: ShowChange, now: Date): Promise<Result> {
   const show = await getShow(eventId);
   if (!show) return { ok: false, error: "We couldn't find that show." };
-  const set = (sql: string, value: string | null) =>
+  const set = (sql: string, value: string | number | null) =>
     env.SHOWS_DB.prepare(`UPDATE shows SET ${sql} = ? WHERE id = ?`).bind(value, show.id).run();
 
   if (change.kind === 'songs') {
@@ -440,6 +456,12 @@ export async function changeShow(eventId: string, change: ShowChange, now: Date)
     if (ids.length > MAX_SETLIST) return { ok: false, error: `A setlist can have up to ${MAX_SETLIST} songs.` };
     // Saved even when empty: NULL would bring the fan pick back.
     await set('setlist', JSON.stringify(ids));
+  } else if (change.kind === 'voteOpens') {
+    if (change.before > MAX_OPENS_BEFORE_MIN)
+      return { ok: false, error: 'Voting can open up to 30 days before the show.' };
+    if (!opensBeforeItCloses({ ...show, opensBefore: change.before }))
+      return { ok: false, error: 'Voting has to open before it closes.' };
+    await set('opens_before', change.before);
   } else if (change.kind === 'voteEnds') {
     if (change.at !== null) {
       let ends: Date;
@@ -451,7 +473,14 @@ export async function changeShow(eventId: string, change: ShowChange, now: Date)
       // Also catches "12:00 AM" meant as midnight, which would land at the start of show day.
       if (ends < localToDate(show.startsAt)) return { ok: false, error: 'Pick a time after the show starts.' };
     }
-    await set('set_time', change.at);
+    // If the show moved and left the two the wrong way around, the band sees the usual opening time.
+    // Saving that one too keeps the old one from blocking this change or coming back later.
+    const opensBefore = opensBeforeItCloses(show) ? show.opensBefore : null;
+    if (!opensBeforeItCloses({ ...show, opensBefore, voteEnds: change.at }))
+      return { ok: false, error: 'Voting has to close after it opens.' };
+    await env.SHOWS_DB.prepare('UPDATE shows SET set_time = ?, opens_before = ? WHERE id = ?')
+      .bind(change.at, opensBefore, show.id)
+      .run();
   } else if (change.kind === 'voteOn') {
     await env.SHOWS_DB.prepare('UPDATE shows SET vote_on = ? WHERE id = ?')
       .bind(change.on ? 1 : 0, show.id)
@@ -507,14 +536,11 @@ export async function setSongActive(id: number, active: boolean): Promise<Result
 type DemoMoment = 'early' | 'open' | 'ending' | 'closed' | 'over';
 
 // A pretend "now" for the demo bar, relative to the show.
-export function demoTime(
-  show: { startsAt: string; voteEnds?: string | null; closedAt?: string | null },
-  moment: DemoMoment,
-) {
+export function demoTime(show: ShowTimes, moment: DemoMoment) {
   const { opensAt, closesAt } = voteWindow(show);
   const hour = 60 * 60_000;
   if (moment === 'early') return new Date(opensAt.getTime() - 2 * hour);
-  if (moment === 'open') return new Date(closesAt.getTime() - hour);
+  if (moment === 'open') return new Date(Math.max(opensAt.getTime(), closesAt.getTime() - hour));
   if (moment === 'ending') return new Date(closesAt.getTime() - 20_000);
   if (moment === 'closed') return new Date(closesAt.getTime() + 5 * 60_000);
   return new Date(localToDate(`${show.startsAt.slice(0, 10)}T12:00`).getTime() + 24 * hour);

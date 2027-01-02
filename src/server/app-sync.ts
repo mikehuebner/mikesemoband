@@ -36,6 +36,8 @@ export const appChanges = z.object({
       z.object({
         id: z.string().regex(/^\d{1,32}$/),
         voteOn: z.boolean().optional(),
+        // Minutes before the show starts.
+        opensBefore: z.int().optional(),
         // Minutes after the show starts.
         closesAfter: z.int().min(0).max(1440).optional(),
         ballot: songIds.optional(),
@@ -47,6 +49,7 @@ export const appChanges = z.object({
 });
 type AppChanges = z.infer<typeof appChanges>;
 
+const openingOf = (show: Show) => Math.round((startOf(show) - voteWindow(show).opensAt.getTime()) / MINUTE);
 const startOf = (show: Show) => localToDate(show.startsAt).getTime();
 
 async function applySongs(songs: AppChanges['songs'], refused: string[]) {
@@ -73,16 +76,21 @@ async function applySongs(songs: AppChanges['songs'], refused: string[]) {
 }
 
 // In the order the band would do it: a later closing time first, because it can unlock the ballot.
+// An earlier opening goes before that, so the vote never has to close before it opens on the way.
 function stepsOf(change: AppChanges['shows'][number], show: Show, newIds: Map<number, number>): ShowChange[] {
   const real = (ids: number[]) => ids.map((id) => newIds.get(id) ?? id);
-  const { closesAfter, voteOn, ballot, setlist, closedByBand } = change;
+  const { opensBefore, closesAfter, voteOn, ballot, setlist, closedByBand } = change;
   const steps: ShowChange[] = [];
+  const opening: ShowChange[] = opensBefore === undefined ? [] : [{ kind: 'voteOpens', before: opensBefore }];
+  const opensEarlier = opensBefore !== undefined && opensBefore > openingOf(show);
+  if (opensEarlier) steps.push(...opening);
   if (closesAfter !== undefined) {
     const after = closesAfter * MINUTE;
     // The usual time is saved as no time, so it moves along if the show does.
     const at = after === CLOSES_AFTER_START_MS ? null : localDateTime(new Date(startOf(show) + after));
     steps.push({ kind: 'voteEnds', at });
   }
+  if (!opensEarlier) steps.push(...opening);
   if (voteOn !== undefined) steps.push({ kind: 'voteOn', on: voteOn });
   if (ballot !== undefined) steps.push({ kind: 'songs', songIds: real(ballot) });
   if (setlist !== undefined) steps.push({ kind: 'setlist', songIds: real(setlist) });
@@ -124,6 +132,7 @@ export async function syncApp(changes: AppChanges, now: Date) {
     shows: shows.map((show) => ({
       id: show.id,
       voteOn: show.voteOn,
+      opensBefore: openingOf(show),
       closesAfter: Math.round((voteWindow(show).closesAt.getTime() - startOf(show)) / MINUTE),
       closedByBand: !!show.closedAt,
       ballot: (show.songIds ?? []).map((id) => ({

@@ -4,8 +4,10 @@
 // Bandsintown gives venue-local times with no zone.
 // shortcut: every show is treated as Pacific; add a per-show zone if the band tours outside it.
 export const TIME_ZONE = 'America/Los_Angeles';
-export const OPENS_BEFORE_MS = 24 * 60 * 60_000; // voting opens a day before the show time
-// and closes an hour after it, unless the band picks another time backstage.
+// Voting opens two hours before the show time and closes an hour after it, unless the band picks
+// other times backstage.
+export const OPENS_BEFORE_MIN = 2 * 60;
+export const MAX_OPENS_BEFORE_MIN = 30 * 24 * 60;
 export const CLOSES_AFTER_START_MS = 60 * 60_000;
 export const MAX_SONGS = 6;
 // Stands in a setlist for "the song fans vote for". Song IDs start at 1, so 0 is free.
@@ -25,8 +27,14 @@ export const STATE_LABEL: Record<VoteState, string> = {
 };
 
 // startsAt/voteEnds: venue-local "YYYY-MM-DDTHH:MM[:SS]". voteEnds: when voting closes, if the
-// band picked a time. closedAt: set when the band taps Close.
-export type ShowTimes = { startsAt: string; voteEnds?: string | null; closedAt?: string | null };
+// band picked a time. opensBefore: how many minutes before the show voting opens (negative: after it
+// starts), if the band picked that. closedAt: set when the band taps Close.
+export type ShowTimes = {
+  startsAt: string;
+  opensBefore?: number | null;
+  voteEnds?: string | null;
+  closedAt?: string | null;
+};
 
 const parts = new Intl.DateTimeFormat('en-US', {
   timeZone: TIME_ZONE,
@@ -61,15 +69,25 @@ export const localDay = (at: Date) => new Date(wallClock(at.getTime())).toISOStr
 // The local date-time ("YYYY-MM-DDTHH:MM") in TIME_ZONE at `at`, for <input type="datetime-local">.
 export const localDateTime = (at: Date) => new Date(wallClock(at.getTime())).toISOString().slice(0, 16);
 
-export function voteWindow({ startsAt, voteEnds }: ShowTimes) {
+function pickedWindow({ startsAt, opensBefore, voteEnds }: ShowTimes) {
   const start = localToDate(startsAt).getTime();
   const ends = voteEnds ? localToDate(voteEnds) : null;
   return {
-    opensAt: new Date(start - OPENS_BEFORE_MS),
+    opensAt: new Date(start - (opensBefore ?? OPENS_BEFORE_MIN) * 60_000),
     // A picked time before the show means Bandsintown moved the show since; fall back to the
     // default rather than close the vote early.
     closesAt: ends && ends.getTime() >= start ? ends : new Date(start + CLOSES_AFTER_START_MS),
   };
+}
+
+export function opensBeforeItCloses(show: ShowTimes) {
+  const { opensAt, closesAt } = pickedWindow(show);
+  return opensAt < closesAt;
+}
+
+export function voteWindow(show: ShowTimes) {
+  // Backstage refuses times the wrong way around, but a show that moves can still end up with them.
+  return pickedWindow(opensBeforeItCloses(show) ? show : { ...show, opensBefore: null });
 }
 
 export function voteState(show: ShowTimes & { voteOn: boolean }, now: Date): VoteState {

@@ -544,7 +544,7 @@ function DemoBar({ page, onDone }: { page: Page; onDone: () => void }) {
     onDone();
   };
   const moments = [
-    ['early', 'Day before'],
+    ['early', 'Before it opens'],
     ['open', 'Voting open'],
     ['ending', '20 sec left'],
     ['closed', 'After cutoff'],
